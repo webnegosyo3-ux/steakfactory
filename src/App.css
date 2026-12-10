@@ -245,6 +245,40 @@
   box-shadow: 0 16px 40px rgba(217,119,6,0.55);
 }
 
+/* ── Floating Messenger FAB ───────────────────────────────── */
+.messenger-fab {
+  position: fixed;
+  bottom: 24px;
+  left: 24px;
+  z-index: 999;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #fff;
+  border-radius: 999px;
+  padding: 10px 16px 10px 12px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.18);
+  text-decoration: none;
+  transition: all 0.3s ease;
+  border: 1px solid rgba(0,0,0,0.06);
+}
+.messenger-fab:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.22);
+}
+.messenger-fab-label {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #1C1917;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .messenger-fab { padding: 10px; border-radius: 50%; }
+  .messenger-fab-label { display: none; }
+}
+
 /* ── Header Search Bar ────────────────────────────────────── */
 .header-search-bar {
   background: rgba(0,0,0,0.25);

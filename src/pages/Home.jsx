@@ -251,6 +251,32 @@ Thank you!`;
   ══════════════════════════════════════════════════════════ */
   return (
     <div>
+      {/* ── Floating Messenger Chat Button ────────────────── */}
+      <a
+        href={`https://m.me/${MESSENGER_PAGE_ID}`}
+        target="_blank"
+        rel="noreferrer"
+        className="messenger-fab"
+        title="Chat with us on Messenger"
+      >
+        {/* Official Messenger gradient logo */}
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="28" height="28">
+          <radialGradient id="msgGrad" cx="11.087" cy="7.022" r="47.612" gradientTransform="matrix(1 0 0 -1 0 50)" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stopColor="#1292ff"/>
+            <stop offset=".079" stopColor="#2982fe"/>
+            <stop offset=".23" stopColor="#4e69fc"/>
+            <stop offset=".351" stopColor="#6559fa"/>
+            <stop offset=".435" stopColor="#6d53f9"/>
+            <stop offset=".573" stopColor="#834af1"/>
+            <stop offset=".737" stopColor="#a43ce6"/>
+            <stop offset=".917" stopColor="#cf2ad6"/>
+            <stop offset="1" stopColor="#e321cf"/>
+          </radialGradient>
+          <path fill="url(#msgGrad)" d="M24,4C13,4,4,12.6,4,23.3c0,5.4,2.2,10.3,5.9,13.9l.1,7.8,7.5-4.1c2,0.6,4.2,0.9,6.5,0.9 c11,0,20-8.6,20-19.3S35,4,24,4z"/>
+          <path fill="#fff" d="M26.4,30.3l-5-5.4l-9.8,5.4l10.8-11.5l5.1,5.4l9.7-5.4L26.4,30.3z"/>
+        </svg>
+        <span className="messenger-fab-label">Customer Service</span>
+      </a>
       {/* ── Global Header (hidden on landing) ─────────────── */}
       {step !== STEPS.LANDING && step !== STEPS.RECEIPT && step !== STEPS.ORDER_TYPE && (
         <header className="app-header">
