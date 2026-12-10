@@ -322,9 +322,15 @@ Thank you!`;
       {step === STEPS.LANDING && (
         <section className="landing-hero">
           <div className="landing-inner">
-
-            {/* ── Left: Text content ─── */}
             <div className="landing-left">
+
+              <img
+                src="/logo.png"
+                alt="Steak Factory by Jonaz Virtucio"
+                className="landing-logo"
+                onError={e => { e.target.src = '/logo.jpg'; }}
+              />
+
               <div className="landing-eyebrow">
                 <span className="landing-eyebrow-line" />
                 Welcome to
@@ -332,8 +338,7 @@ Thank you!`;
               </div>
 
               <h1 className="landing-title">
-                STEAK<br />
-                <span className="gold">FACTORY</span>
+                STEAK<br />FACTORY
               </h1>
 
               <p className="landing-byline">by Jonaz Virtucio</p>
@@ -357,20 +362,8 @@ Thank you!`;
                 VIEW CATALOG
                 <ChevronRight size={20} />
               </button>
-            </div>
 
-            {/* ── Right: Logo ─── */}
-            <div className="landing-right">
-              <div className="landing-logo-wrap">
-                <img
-                  src="/logo.png"
-                  alt="Steak Factory by Jonaz Virtucio"
-                  className="landing-logo"
-                  onError={e => { e.target.src = '/logo.jpg'; }}
-                />
-              </div>
             </div>
-
           </div>
         </section>
       )}
