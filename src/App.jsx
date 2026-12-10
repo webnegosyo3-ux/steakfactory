@@ -13,10 +13,7 @@ function App() {
     <AuthProvider>
       <Router>
         <Routes>
-          {/* Public Route */}
           <Route path="/" element={<Home />} />
-
-          {/* Admin Routes */}
           <Route path="/admin" element={<Login />} />
           <Route
             path="/admin/dashboard"
