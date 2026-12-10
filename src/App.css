@@ -961,79 +961,79 @@
 .app-footer {
   background: var(--gradient-hero);
   color: #fff;
-  padding: 48px 0 24px;
-  border-top: 3px solid var(--gold);
+  padding: 20px 0 12px;
+  border-top: 2px solid var(--gold);
   margin-top: 0;
 }
 .footer-grid {
   display: grid;
   grid-template-columns: 1.4fr 1fr 0.9fr;
-  gap: 32px;
-  margin-bottom: 32px;
+  gap: 16px;
+  margin-bottom: 14px;
 }
 .footer-logo-row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 10px;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 .footer-logo-img {
-  width: 48px;
-  height: 48px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  border: 2px solid var(--gold-light);
+  border: 1.5px solid var(--gold-light);
   object-fit: cover;
   background: #fff;
 }
 .footer-brand-name {
   font-family: 'Outfit', sans-serif;
-  font-size: 1.1rem;
+  font-size: 0.88rem;
   font-weight: 900;
   color: var(--gold-light);
 }
 .footer-brand-sub {
-  font-size: 0.65rem;
+  font-size: 0.58rem;
   text-transform: uppercase;
   letter-spacing: 1px;
   color: rgba(255,255,255,0.6);
 }
 .footer-desc {
-  font-size: 0.8rem;
-  color: rgba(255,255,255,0.65);
-  line-height: 1.6;
+  font-size: 0.72rem;
+  color: rgba(255,255,255,0.55);
+  line-height: 1.5;
 }
 .footer-col-title {
   font-family: 'Outfit', sans-serif;
-  font-size: 0.88rem;
+  font-size: 0.72rem;
   font-weight: 700;
   color: var(--gold-light);
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  margin-bottom: 14px;
+  margin-bottom: 8px;
 }
 .footer-links {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
 }
 .footer-links li {
-  font-size: 0.82rem;
-  color: rgba(255,255,255,0.7);
+  font-size: 0.72rem;
+  color: rgba(255,255,255,0.6);
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 6px;
 }
 .footer-bottom {
   border-top: 1px solid rgba(255,255,255,0.1);
-  padding-top: 20px;
+  padding-top: 10px;
   text-align: center;
-  font-size: 0.75rem;
-  color: rgba(255,255,255,0.45);
+  font-size: 0.68rem;
+  color: rgba(255,255,255,0.4);
 }
 
 @media (max-width: 768px) {
-  .footer-grid { grid-template-columns: 1fr; gap: 24px; text-align: center; }
+  .footer-grid { grid-template-columns: 1fr; gap: 12px; text-align: center; }
   .footer-logo-row { justify-content: center; }
   .footer-links li { justify-content: center; }
 }
