@@ -321,40 +321,57 @@ Thank you!`;
       ══════════════════════════════════════════════════════ */}
       {step === STEPS.LANDING && (
         <section className="landing-hero">
-          <img
-            src="/logo.png"
-            alt="Steak Factory by Jonaz Virtucio"
-            className="landing-logo"
-            onError={e => { e.target.src = '/logo.jpg'; }}
-          />
+          <div className="landing-inner">
 
-          <p className="landing-welcome">Welcome to</p>
+            {/* ── Left: Text content ─── */}
+            <div className="landing-left">
+              <div className="landing-eyebrow">
+                <span className="landing-eyebrow-line" />
+                Welcome to
+                <span className="landing-eyebrow-line" />
+              </div>
 
-          <h1 className="landing-title">
-            STEAK<br /><span>FACTORY</span>
-          </h1>
+              <h1 className="landing-title">
+                STEAK<br />
+                <span className="gold">FACTORY</span>
+              </h1>
 
-          <p className="landing-byline">by Jonaz Virtucio</p>
+              <p className="landing-byline">by Jonaz Virtucio</p>
 
-          <div className="landing-ships">
-            <span>We ship to</span>
-            {['Luzon', 'Visayas', 'Mindanao'].map(r => (
-              <span key={r} className="ships-pill">
-                <Truck size={11} style={{ display: 'inline', marginRight: 3 }} />{r}
-              </span>
-            ))}
+              <div className="landing-divider" />
+
+              <div className="landing-ships">
+                <span className="landing-ships-label">Ships to</span>
+                {['Luzon', 'Visayas', 'Mindanao'].map(r => (
+                  <span key={r} className="ships-pill">
+                    <Truck size={10} style={{ display: 'inline', marginRight: 3 }} />{r}
+                  </span>
+                ))}
+              </div>
+
+              <p className="landing-trusted">
+                Trusted by <strong>1,000+ restaurants, hotels &amp; meat shops</strong> across the Philippines
+              </p>
+
+              <button className="btn-view-catalog" onClick={handleViewCatalog}>
+                VIEW CATALOG
+                <ChevronRight size={20} />
+              </button>
+            </div>
+
+            {/* ── Right: Logo ─── */}
+            <div className="landing-right">
+              <div className="landing-logo-wrap">
+                <img
+                  src="/logo.png"
+                  alt="Steak Factory by Jonaz Virtucio"
+                  className="landing-logo"
+                  onError={e => { e.target.src = '/logo.jpg'; }}
+                />
+              </div>
+            </div>
+
           </div>
-
-          <p className="landing-trusted">
-            Trusted by <strong>1,000+ restaurants, hotels & meat shops</strong> across the Philippines
-          </p>
-
-          <button className="btn-view-catalog" onClick={handleViewCatalog}>
-            VIEW CATALOG
-            <ChevronRight size={20} />
-          </button>
-
-
         </section>
       )}
 

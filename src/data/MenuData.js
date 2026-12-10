@@ -1,6 +1,115 @@
-// Fallback categories and menu items - cleared
-// All menu items and categories have been removed
+// Steak Factory — Static menu fallback
+// These are shown when Supabase is unreachable. The database is always the source of truth.
 
-export const categories = [];
+export const categories = [
+  { id: 'cat-ribeye-striploin',   name: 'Ribeye & Striploin',      sort_order: 1 },
+  { id: 'cat-angus-tbone-wagyu',  name: 'Angus, T-Bone & Wagyu',   sort_order: 2 },
+  { id: 'cat-other-cuts',         name: 'Other Steak Cuts',         sort_order: 3 },
+];
 
-export const menuItems = [];
+export const menuItems = [
+  // ── Ribeye & Striploin ──────────────────────────────────
+  {
+    id: 'item-butteraged-ribeye',
+    name: 'Butteraged Ribeye',
+    category_id: 'cat-ribeye-striploin',
+    price: 1200,
+    unit: '/kg',
+    description: 'Original butteraged process ribeye since 2015. Cut options: 2, 3, 4, or 5 cuts per kilo. 2 cuts: 1.5–1.9" | 3 cuts: 1" | 4 cuts: 0.80" | 5 cuts: 0.50"',
+    image_url: '',
+    out_of_stock: false,
+    sort_order: 1,
+  },
+  {
+    id: 'item-marbled-ribeye',
+    name: 'Marbled Ribeye',
+    category_id: 'cat-ribeye-striploin',
+    price: 1150,
+    unit: '/kg',
+    description: 'Premium Meltique process ribeye since 2024. Cut options: 2, 3, 4, or 5 cuts per kilo. 2 cuts: 1" | 3 cuts: 0.80–0.90" | 4 cuts: 0.70" | 5 cuts: 0.50"',
+    image_url: '',
+    out_of_stock: false,
+    sort_order: 2,
+  },
+  {
+    id: 'item-marbled-striploin',
+    name: 'Marbled Striploin',
+    category_id: 'cat-ribeye-striploin',
+    price: 1100,
+    unit: '/kg',
+    description: 'Premium Meltique process striploin since 2024. Cut options: 2, 3, 4, or 5 cuts per kilo. 2 cuts: 1.5–1.9" | 3 cuts: 1" | 4 cuts: 0.80" | 5 cuts: 0.50"',
+    image_url: '',
+    out_of_stock: false,
+    sort_order: 3,
+  },
+
+  // ── Angus, T-Bone & Wagyu ───────────────────────────────
+  {
+    id: 'item-angus-ribeye',
+    name: 'Angus Ribeye',
+    category_id: 'cat-angus-tbone-wagyu',
+    price: 1400,
+    unit: '/500g',
+    description: 'First Angus ribeye butteraged process in the Philippines. 500g per pack. Thickness: approximately 1" per cut.',
+    image_url: '',
+    out_of_stock: false,
+    sort_order: 4,
+  },
+  {
+    id: 'item-butteraged-tbone',
+    name: 'Butteraged T-Bone',
+    category_id: 'cat-angus-tbone-wagyu',
+    price: 1100,
+    unit: '/kg',
+    description: 'Original butteraged process T-bone. Cut options: 2, 3, or 4 cuts per kilo. 2 cuts: 1" | 3 cuts: 0.80–0.90" | 4 cuts: 0.80"',
+    image_url: '',
+    out_of_stock: false,
+    sort_order: 5,
+  },
+  {
+    id: 'item-wagyu-cubes',
+    name: 'Wagyu Cubes',
+    category_id: 'cat-angus-tbone-wagyu',
+    price: 900,
+    unit: '/kg',
+    description: 'Original Kuchidoke Wagyu Cubes. 1 kilo per pack. Approximately 50–70 pieces per pack.',
+    image_url: '',
+    out_of_stock: false,
+    sort_order: 6,
+  },
+
+  // ── Other Steak Cuts ────────────────────────────────────
+  {
+    id: 'item-rounded-ribeye',
+    name: 'Rounded Ribeye',
+    category_id: 'cat-other-cuts',
+    price: 1999,
+    unit: '/kg',
+    description: 'Most premium Meltique process ribeye. Cut options: 2, 3, or 4 cuts per kilo. 2 cuts: 1" | 3 cuts: 0.80–0.90" | 4 cuts: 0.50"',
+    image_url: '',
+    out_of_stock: false,
+    sort_order: 7,
+  },
+  {
+    id: 'item-marbled-flatiron',
+    name: 'Marbled Flatiron',
+    category_id: 'cat-other-cuts',
+    price: 1050,
+    unit: '/kg',
+    description: 'Premium Meltique process flatiron. Cut option: 5 cuts per kilo. Thickness: approximately 0.50" per cut.',
+    image_url: '',
+    out_of_stock: false,
+    sort_order: 8,
+  },
+  {
+    id: 'item-top-sirloin',
+    name: 'Top Sirloin',
+    category_id: 'cat-other-cuts',
+    price: 1099,
+    unit: '/kg',
+    description: 'Original top sirloin butteraged process. Cut options: 5 or 6 cuts per kilo. 5 cuts: 0.50" | 6 cuts: 0.40"',
+    image_url: '',
+    out_of_stock: false,
+    sort_order: 9,
+  },
+];

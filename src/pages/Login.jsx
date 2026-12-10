@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { useNavigate, Link } from 'react-router-dom';
 import { User, Lock, LogIn, ArrowLeft, X, Flame } from 'lucide-react';
@@ -50,10 +50,10 @@ const Login = () => {
             background: '#fff',
             fontFamily: "'Inter', sans-serif",
         }}>
-            {/* ── Left — Brand hero ───────────────────────────── */}
+            {/* â”€â”€ Left â€” Brand hero â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
             <div style={{
                 position: 'relative',
-                background: 'linear-gradient(160deg,#1C0505 0%,#450a0a 50%,#7F1D1D 100%)',
+                background: 'linear-gradient(160deg, #C41010 0%, #B50E0E 40%, #9B0C0C 100%)',
                 overflow: 'hidden',
                 display: 'flex',
                 alignItems: 'center',
@@ -120,7 +120,7 @@ const Login = () => {
                 </div>
             </div>
 
-            {/* ── Right — Form ────────────────────────────────── */}
+            {/* â”€â”€ Right â€” Form â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
             <div style={{
                 display: 'flex',
                 flexDirection: 'column',
@@ -196,7 +196,7 @@ const Login = () => {
                                     required
                                     value={password}
                                     onChange={e => setPassword(e.target.value)}
-                                    placeholder="••••••••"
+                                    placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                                     style={inputStyle}
                                 />
                             </div>
@@ -239,7 +239,7 @@ const Login = () => {
                             }}
                         >
                             {loading
-                                ? <><span style={{ width: 18, height: 18, border: '3px solid rgba(255,255,255,0.3)', borderTopColor: '#fff', borderRadius: '50%', display: 'inline-block', animation: 'spin 0.7s linear infinite' }} /> Signing in…</>
+                                ? <><span style={{ width: 18, height: 18, border: '3px solid rgba(255,255,255,0.3)', borderTopColor: '#fff', borderRadius: '50%', display: 'inline-block', animation: 'spin 0.7s linear infinite' }} /> Signing inâ€¦</>
                                 : <><LogIn size={19} /> Sign In to Dashboard</>
                             }
                         </button>
@@ -278,3 +278,4 @@ const inputStyle = {
 };
 
 export default Login;
+

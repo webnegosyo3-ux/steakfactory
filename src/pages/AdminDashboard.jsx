@@ -1643,7 +1643,7 @@ const AdminDashboard = () => {
                             boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)', overflow: 'hidden'
                         }}>
                             <div style={{
-                                background: 'linear-gradient(135deg, #1C0505 0%, #450a0a 100%)',
+                                background: 'linear-gradient(160deg, #C41010 0%, #B50E0E 40%, #9B0C0C 100%)',
                                 color: 'white', padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center'
                             }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -1986,7 +1986,7 @@ const AdminDashboard = () => {
                         <div style={{ background: 'white', borderRadius: '24px', maxWidth: '500px', width: '100%', maxHeight: '90vh', display: 'flex', flexDirection: 'column', boxShadow: '0 25px 50px -12px rgba(0,0,0,0.35)', overflow: 'hidden' }} onClick={e => e.stopPropagation()}>
 
                             {/* Modal Header */}
-                            <div style={{ background: 'linear-gradient(135deg, #1C0505 0%, #450a0a 100%)', color: 'white', padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
+                            <div style={{ background: 'linear-gradient(160deg, #C41010 0%, #B50E0E 40%, #9B0C0C 100%)', color: 'white', padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                     <CreditCard color="#F59E0B" size={22} />
                                     <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 900, color: 'white' }}>
@@ -2387,7 +2387,7 @@ const AdminDashboard = () => {
             {/* Sidebar Navigation */}
             <aside style={{
                 width: '260px',
-                background: 'linear-gradient(180deg, #1C0505 0%, #450a0a 100%)',
+                background: 'linear-gradient(160deg, #C41010 0%, #B50E0E 40%, #9B0C0C 100%)',
                 color: 'white',
                 padding: '28px 18px',
                 position: 'fixed',
@@ -2927,4 +2927,5 @@ const SalesAnalytics = () => {
 };
 
 export default AdminDashboard;
+
 

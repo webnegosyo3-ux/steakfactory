@@ -6,11 +6,11 @@
    ============================================================ */
 
 :root {
-  --red:          #B91C1C;
-  --red-dark:     #7F1D1D;
-  --red-deep:     #450a0a;
-  --red-light:    #DC2626;
-  --red-glow:     rgba(185,28,28,0.30);
+  --red:          #C41010;
+  --red-dark:     #9B0C0C;
+  --red-deep:     #7A0808;
+  --red-light:    #D41414;
+  --red-glow:     rgba(196,16,16,0.35);
   --gold:         #D97706;
   --gold-light:   #F59E0B;
   --gold-glow:    rgba(217,119,6,0.30);
@@ -18,22 +18,22 @@
   --white:        #FFFFFF;
   --text:         #1C1917;
   --text-muted:   #78716C;
-  --text-light:   rgba(255,255,255,0.88);
+  --text-light:   rgba(255,255,255,0.92);
   --bg:           #FFF8F0;
   --bg-card:      #FFFFFF;
   --bg-dark:      #1C0505;
-  --border:       rgba(185,28,28,0.15);
+  --border:       rgba(196,16,16,0.15);
   --radius-sm:    10px;
   --radius:       16px;
   --radius-lg:    24px;
   --radius-xl:    36px;
   --shadow-sm:    0 2px 8px rgba(0,0,0,0.08);
-  --shadow-md:    0 8px 30px rgba(185,28,28,0.18);
+  --shadow-md:    0 8px 30px rgba(196,16,16,0.18);
   --shadow-lg:    0 20px 60px rgba(0,0,0,0.25);
   --shadow-gold:  0 8px 30px rgba(217,119,6,0.30);
-  --gradient-red: linear-gradient(135deg, #DC2626 0%, #B91C1C 50%, #7F1D1D 100%);
+  --gradient-red: linear-gradient(135deg, #D41414 0%, #C41010 50%, #9B0C0C 100%);
   --gradient-gold:linear-gradient(135deg, #FDE68A 0%, #F59E0B 50%, #D97706 100%);
-  --gradient-hero:linear-gradient(160deg, #1C0505 0%, #450a0a 50%, #7F1D1D 100%);
+  --gradient-hero:linear-gradient(160deg, #C41010 0%, #B50E0E 40%, #9B0C0C 100%);
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
