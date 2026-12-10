@@ -260,9 +260,8 @@ Thank you!`;
             </button>
             <div className="header-right">
               {step === STEPS.CATALOG && (
-                <button className="btn-cart" onClick={() => setIsCartOpen(true)}>
-                  <ShoppingBag size={16} />
-                  Cart
+                <button className="btn-cart-icon" onClick={() => setIsCartOpen(true)}>
+                  <ShoppingBag size={22} />
                   {cartCount > 0 && <span className="cart-badge">{cartCount}</span>}
                 </button>
               )}
