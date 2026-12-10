@@ -250,7 +250,7 @@ Thank you!`;
   return (
     <div>
       {/* ── Global Header (hidden on landing) ─────────────── */}
-      {step !== STEPS.LANDING && step !== STEPS.RECEIPT && (
+      {step !== STEPS.LANDING && step !== STEPS.RECEIPT && step !== STEPS.ORDER_TYPE && (
         <header className="app-header">
           <div className="container header-inner">
             <button className="brand" onClick={() => { setStep(STEPS.LANDING); window.scrollTo({ top: 0 }); }} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
@@ -535,7 +535,7 @@ Thank you!`;
       {/* ══════════════════════════════════════════════════════
           FOOTER (catalog & order-type)
       ══════════════════════════════════════════════════════ */}
-      {(step === STEPS.CATALOG || step === STEPS.ORDER_TYPE) && (
+      {step === STEPS.CATALOG && (
         <footer className="app-footer">
           <div className="container">
             <div className="footer-grid">
