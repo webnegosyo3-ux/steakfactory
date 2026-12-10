@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { safeSetCache } from '../storageCache';
@@ -67,7 +67,7 @@ const AdminDashboard = () => {
     const describeSaveError = (err) => {
         if (err?.code === 'PGRST116' || err?.code === '42501' || /row-level security|permission denied/i.test(err?.message || '')) {
             return localStorage.getItem('admin_test_user') === 'true'
-                ? 'the database refused the change. You are logged in with the offline test account — log out and sign in with your real Supabase admin account.'
+                ? 'the database refused the change. You are logged in with the offline test account â€” log out and sign in with your real Supabase admin account.'
                 : 'the database refused the change (check the Supabase row-level security policies).';
         }
         return err?.message || 'database connection issue';
@@ -199,7 +199,7 @@ const AdminDashboard = () => {
                             // Check if any category has a non-UUID ID
                             const hasStringIds = parsed.some(cat => cat.id && !isUUID(cat.id));
                             if (hasStringIds) {
-                                console.log('🧹 Found old string-based category IDs, clearing localStorage to reload with UUIDs');
+                                console.log('ðŸ§¹ Found old string-based category IDs, clearing localStorage to reload with UUIDs');
                                 localStorage.removeItem('categories');
                                 localStorage.removeItem('menuItems'); // Also clear menu items as they reference categories
                             }
@@ -216,7 +216,7 @@ const AdminDashboard = () => {
                     localStorage.setItem('categories', JSON.stringify(catData));
                 } else {
                     // No categories in database, use fallback from MenuData.js with UUIDs
-                    console.log('📦 No categories in database, using MenuData.js fallback with UUIDs');
+                    console.log('ðŸ“¦ No categories in database, using MenuData.js fallback with UUIDs');
                     setCategories(initialCategories);
                     localStorage.setItem('categories', JSON.stringify(initialCategories));
                 }
@@ -226,7 +226,7 @@ const AdminDashboard = () => {
                     setItems(itemData.map(normalizeItem));
                 } else {
                     // No items in database, use fallback from MenuData.js with UUID category references
-                    console.log('📦 No menu items in database, using MenuData.js fallback with UUID category references');
+                    console.log('ðŸ“¦ No menu items in database, using MenuData.js fallback with UUID category references');
                     setItems(initialItems.map(normalizeItem));
                     safeSetCache('menuItems', initialItems.map(normalizeItem));
                 }
@@ -412,37 +412,37 @@ const AdminDashboard = () => {
             const promoPrice = formData.get('promoPrice') ? Number(formData.get('promoPrice')) : null;
             
             if (!name || name.length === 0) {
-                showMessage('❌ Product name is required');
+                showMessage('âŒ Product name is required');
                 return;
             }
             
             if (name.length < 3) {
-                showMessage('❌ Product name must be at least 3 characters');
+                showMessage('âŒ Product name must be at least 3 characters');
                 return;
             }
             
             if (!categoryId) {
-                showMessage('❌ Please select a category');
+                showMessage('âŒ Please select a category');
                 return;
             }
             
             if (!price || price <= 0) {
-                showMessage('❌ Price must be a valid positive number');
+                showMessage('âŒ Price must be a valid positive number');
                 return;
             }
             
             if (price > 1000000) {
-                showMessage('❌ Price seems too high. Please verify.');
+                showMessage('âŒ Price seems too high. Please verify.');
                 return;
             }
             
             if (promoPrice !== null && promoPrice <= 0) {
-                showMessage('❌ Promo price must be a positive number');
+                showMessage('âŒ Promo price must be a positive number');
                 return;
             }
             
             if (promoPrice !== null && promoPrice >= price) {
-                showMessage('❌ Promo price must be less than regular price');
+                showMessage('âŒ Promo price must be less than regular price');
                 return;
             }
             
@@ -469,7 +469,7 @@ const AdminDashboard = () => {
             let finalItem;
             if (editingItem.id === 'new') {
                 if (!itemData.category_id) {
-                    showMessage('❌ Please select a category first.');
+                    showMessage('âŒ Please select a category first.');
                     return;
                 }
                 // A change that isn't in the database never reaches the website menu,
@@ -478,10 +478,10 @@ const AdminDashboard = () => {
                     const { data, error } = await supabase.from('menu_items').insert([itemData]).select().single();
                     if (error) throw error;
                     finalItem = data;
-                    showMessage('✅ Product created successfully!');
+                    showMessage('âœ… Product created successfully!');
                 } catch (err) {
                     console.error('Supabase product insert error:', err);
-                    showMessage(`❌ Product NOT saved to the website: ${describeSaveError(err)}`);
+                    showMessage(`âŒ Product NOT saved to the website: ${describeSaveError(err)}`);
                     return;
                 }
                 const updated = [...items, finalItem];
@@ -497,10 +497,10 @@ const AdminDashboard = () => {
                     }
                     if (res.error) throw res.error;
                     finalItem = res.data;
-                    showMessage('✅ Product updated successfully!');
+                    showMessage('âœ… Product updated successfully!');
                 } catch (err) {
                     console.error('Supabase product update error:', err);
-                    showMessage(`❌ Changes NOT saved to the website: ${describeSaveError(err)}`);
+                    showMessage(`âŒ Changes NOT saved to the website: ${describeSaveError(err)}`);
                     return;
                 }
                 const updated = items.map(i => i.id === editingItem.id || i.name === editingItem.name ? { ...i, ...finalItem } : i);
@@ -521,10 +521,10 @@ const AdminDashboard = () => {
                     if (error) throw error;
                     // A delete blocked by row-level security returns no error, just zero rows.
                     if (!data || data.length === 0) throw new Error('the database did not delete the product (not signed in as a real admin account?)');
-                    showMessage('✓ Product deleted successfully!');
+                    showMessage('âœ“ Product deleted successfully!');
                 } catch (err) {
                     console.error('Delete error:', err);
-                    showMessage(`❌ Product NOT deleted from the website: ${describeSaveError(err)}`);
+                    showMessage(`âŒ Product NOT deleted from the website: ${describeSaveError(err)}`);
                     return;
                 }
 
@@ -540,7 +540,7 @@ const AdminDashboard = () => {
         };
 
         const deleteAllItems = async () => {
-            if (!window.confirm(`⚠️ Are you sure you want to DELETE ALL ${items.length} products? This action cannot be undone!`)) return;
+            if (!window.confirm(`âš ï¸ Are you sure you want to DELETE ALL ${items.length} products? This action cannot be undone!`)) return;
             
             try {
                 // Delete from Supabase
@@ -549,10 +549,10 @@ const AdminDashboard = () => {
                 if (items.length > 0 && (!result.data || result.data.length === 0)) {
                     throw new Error('the database did not delete any products (not signed in as a real admin account?)');
                 }
-                showMessage('✓ All products deleted successfully!');
+                showMessage('âœ“ All products deleted successfully!');
             } catch (err) {
                 console.error('Error deleting all items:', err);
-                showMessage(`❌ Products NOT deleted from the website: ${describeSaveError(err)}`);
+                showMessage(`âŒ Products NOT deleted from the website: ${describeSaveError(err)}`);
                 return;
             }
             
@@ -575,7 +575,7 @@ const AdminDashboard = () => {
             <div style={{ background: 'white', padding: '28px', borderRadius: '20px', border: '1px solid #e2e8f0', boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
                     <div>
-                        <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: '#0c250d', fontFamily: 'Outfit, sans-serif' }}> Product Catalog & Menu Editor</h2>
+                        <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}> Product Catalog & Menu Editor</h2>
                         <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#64748b' }}>Create, update pricing, descriptions, images, and category assignments.</p>
                     </div>
 
@@ -595,7 +595,7 @@ const AdminDashboard = () => {
                             <option value="all">All Categories</option>
                             {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                         </select>
-                        <button onClick={() => setEditingItem({ id: 'new', category_id: categories[0]?.id, stock: 20, low_stock_threshold: 5, unit: 'kg' })} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 18px', borderRadius: '12px', background: 'var(--primary)', color: 'white', border: 'none', fontWeight: 800, cursor: 'pointer' }}>
+                        <button onClick={() => setEditingItem({ id: 'new', category_id: categories[0]?.id, stock: 20, low_stock_threshold: 5, unit: 'kg' })} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 18px', borderRadius: '12px', background: 'linear-gradient(135deg,#DC2626 0%,#B91C1C 100%)', color: 'white', border: 'none', fontWeight: 800, cursor: 'pointer' }}>
                             <Plus size={18} /> Add New Product
                         </button>
                         <button 
@@ -652,7 +652,7 @@ const AdminDashboard = () => {
                                     </td>
                                     <td style={{ padding: '12px' }}>
                                         <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                                            <span style={{ fontWeight: 800, fontSize: '0.82rem', color: item.out_of_stock || (item.stock || 0) <= 0 ? '#dc2626' : '#059669' }}>
+                                            <span style={{ fontWeight: 800, fontSize: '0.82rem', color: item.out_of_stock || (item.stock || 0) <= 0 ? '#dc2626' : '#B91C1C' }}>
                                                 {item.out_of_stock || (item.stock || 0) <= 0 ? 'Out of Stock' : `Stock: ${item.stock} ${item.unit || 'kg'}`}
                                             </span>
                                             {(() => {
@@ -662,7 +662,7 @@ const AdminDashboard = () => {
                                                     <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: '2px' }}>
                                                         {boxes.map((b, idx) => (
                                                             <span key={b.id || idx} style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', padding: '1px 6px', borderRadius: '6px', fontSize: '0.68rem', fontWeight: 700 }}>
-                                                                📦 {b.name}: {b.weight} kg
+                                                                ðŸ“¦ {b.name}: {b.weight} kg
                                                             </span>
                                                         ))}
                                                     </div>
@@ -683,7 +683,7 @@ const AdminDashboard = () => {
                                                 </span>
                                             )}
                                             {item.addons && item.addons.length > 0 && (
-                                                <span style={{ background: '#dcfce7', color: '#166534', padding: '2px 6px', borderRadius: '10px', fontSize: '0.7rem', fontWeight: 600 }}>
+                                                <span style={{ background: 'rgba(185,28,28,0.08)', color: '#B91C1C', padding: '2px 6px', borderRadius: '10px', fontSize: '0.7rem', fontWeight: 600 }}>
                                                     {item.addons.length} Add-on{item.addons.length !== 1 ? 's' : ''}
                                                 </span>
                                             )}
@@ -703,7 +703,7 @@ const AdminDashboard = () => {
                                     </td>
                                     <td style={{ padding: '12px 15px', borderTopRightRadius: '12px', borderBottomRightRadius: '12px', textAlign: 'right' }}>
                                         <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                                            <button onClick={() => setEditingItem(item)} style={{ padding: '6px 12px', borderRadius: '8px', background: '#f1f5f9', color: 'var(--primary)', border: 'none', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <button onClick={() => setEditingItem(item)} style={{ padding: '6px 12px', borderRadius: '8px', background: '#f9f0ed', color: '#B91C1C', border: 'none', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}>
                                                 <Edit2 size={15} /> Edit
                                             </button>
                                             <button onClick={() => deleteItem(item.id)} style={{ padding: '6px 10px', borderRadius: '8px', background: '#fee2e2', color: '#ef4444', border: 'none', cursor: 'pointer' }} title="Delete">
@@ -723,7 +723,7 @@ const AdminDashboard = () => {
         return (
             <div style={{ background: 'white', padding: '30px', borderRadius: '20px', border: '1px solid #e2e8f0', boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', borderBottom: '1px solid #e2e8f0', paddingBottom: '16px' }}>
-                    <h3 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 900, color: '#0c250d' }}>{editingItem.id === 'new' ? ' Create New Product' : ` Edit Product: ${editingItem.name}`}</h3>
+                    <h3 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 900, color: '#1C0505' }}>{editingItem.id === 'new' ? 'ðŸ¥© Create New Product' : `âœï¸ Edit Product: ${editingItem.name}`}</h3>
                     <button onClick={() => setEditingItem(null)} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#64748b' }}><X size={24} /></button>
                 </div>
                 <form onSubmit={handleSubmit}>
@@ -747,11 +747,11 @@ const AdminDashboard = () => {
 
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '15px' }}>
                             <div>
-                                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, marginBottom: '6px', color: '#334155' }}>Price (₱)</label>
+                                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, marginBottom: '6px', color: '#334155' }}>Price (â‚±)</label>
                                 <input name="price" type="number" step="0.01" defaultValue={editingItem.price} placeholder="1850" required style={inputStyle} />
                             </div>
                             <div>
-                                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, marginBottom: '6px', color: '#334155' }}>Promo Price (₱ - Optional)</label>
+                                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, marginBottom: '6px', color: '#334155' }}>Promo Price (â‚± - Optional)</label>
                                 <input name="promoPrice" type="number" step="0.01" defaultValue={editingItem.promo_price || ''} placeholder="Discount price" style={inputStyle} />
                             </div>
                         </div>
@@ -763,7 +763,7 @@ const AdminDashboard = () => {
                                 <button
                                     type="button"
                                     onClick={() => setTempAddons([...tempAddons, { name: '', price: 0, disabled: false }])}
-                                    style={{ background: '#059669', color: 'white', border: 'none', padding: '6px 12px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                    style={{ background: '#B91C1C', color: 'white', border: 'none', padding: '6px 12px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
                                 >
                                     <Plus size={14} /> Add Add-on
                                 </button>
@@ -848,7 +848,7 @@ const AdminDashboard = () => {
 
                     <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
                         <button type="button" onClick={() => setEditingItem(null)} style={{ padding: '12px 20px', borderRadius: '10px', border: '1px solid #cbd5e1', background: 'white', fontWeight: 700, cursor: 'pointer' }}>Cancel</button>
-                        <button type="submit" style={{ padding: '12px 28px', borderRadius: '10px', background: 'var(--primary)', color: 'white', border: 'none', fontWeight: 800, cursor: 'pointer', boxShadow: '0 4px 12px rgba(30,139,0,0.3)' }}>
+                        <button type="submit" style={{ padding: '12px 28px', borderRadius: '10px', background: 'linear-gradient(135deg,#DC2626 0%,#B91C1C 100%)', color: 'white', border: 'none', fontWeight: 800, cursor: 'pointer', boxShadow: '0 4px 12px rgba(185,28,28,0.3)' }}>
                             Save Product Details
                         </button>
                     </div>
@@ -889,19 +889,19 @@ const AdminDashboard = () => {
             
             // Validation
             if (!name) {
-                showMessage('❌ Category name cannot be empty!');
+                showMessage('âŒ Category name cannot be empty!');
                 setIsLoading(false);
                 return;
             }
 
             if (name.length < 2) {
-                showMessage('❌ Category name must be at least 2 characters long!');
+                showMessage('âŒ Category name must be at least 2 characters long!');
                 setIsLoading(false);
                 return;
             }
 
             if (isDuplicateName(name, editingCat?.id)) {
-                showMessage('❌ Category with this name already exists!');
+                showMessage('âŒ Category with this name already exists!');
                 setIsLoading(false);
                 return;
             }
@@ -917,10 +917,10 @@ const AdminDashboard = () => {
                     
                     if (error) throw error;
                     savedCat = data;
-                    console.log('✅ Category created successfully:', data);
+                    console.log('âœ… Category created successfully:', data);
                 } catch (err) {
-                    console.error('❌ Supabase category insert error:', err);
-                    showMessage(`❌ Category NOT saved to the website: ${describeSaveError(err)}`);
+                    console.error('âŒ Supabase category insert error:', err);
+                    showMessage(`âŒ Category NOT saved to the website: ${describeSaveError(err)}`);
                     setIsLoading(false);
                     return;
                 }
@@ -928,7 +928,7 @@ const AdminDashboard = () => {
                 const updated = [...categories, savedCat];
                 setCategories(updated);
                 localStorage.setItem('categories', JSON.stringify(updated));
-                showMessage('✅ Category created successfully!');
+                showMessage('âœ… Category created successfully!');
             } else {
                 try {
                     let res;
@@ -950,10 +950,10 @@ const AdminDashboard = () => {
                     
                     if (res.error) throw res.error;
                     savedCat = res.data;
-                    console.log('✅ Category updated successfully:', res.data);
+                    console.log('âœ… Category updated successfully:', res.data);
                 } catch (err) {
-                    console.error('❌ Supabase category update error:', err);
-                    showMessage(`❌ Category NOT saved to the website: ${describeSaveError(err)}`);
+                    console.error('âŒ Supabase category update error:', err);
+                    showMessage(`âŒ Category NOT saved to the website: ${describeSaveError(err)}`);
                     setIsLoading(false);
                     return;
                 }
@@ -964,7 +964,7 @@ const AdminDashboard = () => {
                 );
                 setCategories(updated);
                 localStorage.setItem('categories', JSON.stringify(updated));
-                showMessage('✅ Category updated successfully!');
+                showMessage('âœ… Category updated successfully!');
             }
 
             window.dispatchEvent(new Event('store_data_updated'));
@@ -973,39 +973,39 @@ const AdminDashboard = () => {
         };
 
         const deleteCat = async (id) => {
-            console.log('🚀 Delete function called with ID:', id);
+            console.log('ðŸš€ Delete function called with ID:', id);
             
             const target = categories.find(c => c.id === id);
-            console.log('🎯 Target category found:', target);
+            console.log('ðŸŽ¯ Target category found:', target);
             
             if (!target) {
-                console.error('❌ Category not found with ID:', id);
-                showMessage('❌ Category not found!');
+                console.error('âŒ Category not found with ID:', id);
+                showMessage('âŒ Category not found!');
                 return;
             }
 
             // Check if this is a UUID or string ID from MenuData.js fallback
             const isValidUUID = isUUID(id);
-            console.log('🔍 ID validation - Is UUID:', isValidUUID, 'ID:', id);
+            console.log('ðŸ” ID validation - Is UUID:', isValidUUID, 'ID:', id);
 
             const itemCount = getCategoryItemCount(id);
-            console.log('📊 Item count in category:', itemCount);
+            console.log('ðŸ“Š Item count in category:', itemCount);
             
             // Enhanced confirmation message for CASCADE delete
             const confirmMessage = itemCount > 0 
-                ? `⚠️ WARNING: This category "${target.name}" contains ${itemCount} product(s).\n\n🚨 IMPORTANT: Deleting this category will PERMANENTLY DELETE all ${itemCount} product(s) inside it due to database constraints.\n\nThis action cannot be undone. Continue?`
+                ? `âš ï¸ WARNING: This category "${target.name}" contains ${itemCount} product(s).\n\nðŸš¨ IMPORTANT: Deleting this category will PERMANENTLY DELETE all ${itemCount} product(s) inside it due to database constraints.\n\nThis action cannot be undone. Continue?`
                 : `Delete category "${target.name}"?\n\nThis action cannot be undone.`;
 
-            console.log('❓ Showing confirmation dialog');
+            console.log('â“ Showing confirmation dialog');
             const confirmed = window.confirm(confirmMessage);
-            console.log('✅ User confirmed:', confirmed);
+            console.log('âœ… User confirmed:', confirmed);
             
             if (!confirmed) {
-                console.log('❌ User cancelled deletion');
+                console.log('âŒ User cancelled deletion');
                 return;
             }
 
-            console.log('⏳ Starting delete operation...');
+            console.log('â³ Starting delete operation...');
             setIsLoading(true);
             
             try {
@@ -1013,7 +1013,7 @@ const AdminDashboard = () => {
                 
                 // Only try database delete if we have a valid UUID
                 if (isValidUUID) {
-                    console.log('🗑️ Attempting database delete with UUID:', id);
+                    console.log('ðŸ—‘ï¸ Attempting database delete with UUID:', id);
                     
                     deleteResult = await supabase
                         .from('categories')
@@ -1023,46 +1023,46 @@ const AdminDashboard = () => {
 
                     // A delete blocked by row-level security returns no error, just zero rows.
                     if (!deleteResult.error && (!deleteResult.data || deleteResult.data.length === 0)) {
-                        showMessage('❌ Category NOT deleted from the website: the database refused the change (not signed in as a real admin account?)');
+                        showMessage('âŒ Category NOT deleted from the website: the database refused the change (not signed in as a real admin account?)');
                         setIsLoading(false);
                         return;
                     }
 
-                    console.log('📝 Delete result:', deleteResult);
+                    console.log('ðŸ“ Delete result:', deleteResult);
                     
                     if (deleteResult?.error) {
-                        console.error('❌ Supabase delete error:', deleteResult.error);
+                        console.error('âŒ Supabase delete error:', deleteResult.error);
                         
                         // Check if it's a foreign key constraint error
                         if (deleteResult.error.message?.includes('foreign key') || deleteResult.error.code === '23503') {
-                            showMessage(`❌ Cannot delete category: It still contains products. All products in this category will be deleted automatically.`);
+                            showMessage(`âŒ Cannot delete category: It still contains products. All products in this category will be deleted automatically.`);
                         } else if (deleteResult.error.code === 'PGRST116') {
-                            console.log('⚠️ Category not found in database, cleaning up locally');
+                            console.log('âš ï¸ Category not found in database, cleaning up locally');
                         } else {
-                            showMessage(`❌ Error deleting category: ${deleteResult.error.message}`);
+                            showMessage(`âŒ Error deleting category: ${deleteResult.error.message}`);
                             setIsLoading(false);
                             return;
                         }
                     } else {
-                        console.log('✅ Database delete successful');
+                        console.log('âœ… Database delete successful');
                     }
                 } else {
-                    console.log('⚠️ Non-UUID category ID detected, this is likely from MenuData.js fallback. Skipping database delete.');
-                    console.log('💡 This category will be removed from local state only.');
+                    console.log('âš ï¸ Non-UUID category ID detected, this is likely from MenuData.js fallback. Skipping database delete.');
+                    console.log('ðŸ’¡ This category will be removed from local state only.');
                 }
                 
             } catch (err) {
-                console.error('❌ Exception during delete:', err);
-                showMessage(`❌ Error deleting category: ${err.message || 'Unknown error'}`);
+                console.error('âŒ Exception during delete:', err);
+                showMessage(`âŒ Error deleting category: ${err.message || 'Unknown error'}`);
                 setIsLoading(false);
                 return;
             }
             
-            console.log('🔄 Updating local state...');
+            console.log('ðŸ”„ Updating local state...');
             
             // Update local state - remove the deleted category
             const updated = categories.filter(c => c.id !== id);
-            console.log('📝 Filtered categories:', updated.length, 'remaining');
+            console.log('ðŸ“ Filtered categories:', updated.length, 'remaining');
             
             // Re-order remaining categories
             const reordered = updated.map((cat, index) => ({
@@ -1072,7 +1072,7 @@ const AdminDashboard = () => {
             
             setCategories(reordered);
             localStorage.setItem('categories', JSON.stringify(reordered));
-            console.log('💾 Local state updated');
+            console.log('ðŸ’¾ Local state updated');
             
             // Also clean up items from local state if they were cascade deleted
             const updatedItems = items.filter(item => 
@@ -1081,15 +1081,15 @@ const AdminDashboard = () => {
             );
             setItems(updatedItems);
             safeSetCache('menuItems', updatedItems);
-            console.log('🧹 Items cleaned up, removed:', items.length - updatedItems.length, 'items');
+            console.log('ðŸ§¹ Items cleaned up, removed:', items.length - updatedItems.length, 'items');
             
             if (itemCount > 0) {
-                showMessage(`✅ Category "${target.name}" and ${itemCount} product(s) deleted successfully!`);
+                showMessage(`âœ… Category "${target.name}" and ${itemCount} product(s) deleted successfully!`);
             } else {
-                showMessage(`✅ Category "${target.name}" deleted successfully!`);
+                showMessage(`âœ… Category "${target.name}" deleted successfully!`);
             }
             
-            console.log('🎉 Delete operation completed');
+            console.log('ðŸŽ‰ Delete operation completed');
             window.dispatchEvent(new Event('store_data_updated'));
             setIsLoading(false);
         };
@@ -1111,8 +1111,8 @@ const AdminDashboard = () => {
             <div style={{ background: 'white', padding: '28px', borderRadius: '20px', border: '1px solid #e2e8f0', boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
                     <div>
-                        <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: '#0c250d', fontFamily: 'Outfit, sans-serif' }}>
-                            🏷️ Category Management
+                        <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
+                            ðŸ·ï¸ Category Management
                         </h2>
                         <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#64748b' }}>
                             Organize your products into categories for better navigation
@@ -1127,7 +1127,7 @@ const AdminDashboard = () => {
                             gap: '8px', 
                             padding: '10px 18px', 
                             borderRadius: '12px', 
-                            background: isLoading ? '#94a3b8' : 'var(--primary)', 
+                            background: isLoading ? '#94a3b8' : 'linear-gradient(135deg,#DC2626 0%,#B91C1C 100%)', 
                             color: 'white', 
                             border: 'none', 
                             fontWeight: 800, 
@@ -1158,7 +1158,7 @@ const AdminDashboard = () => {
                             style={{ 
                                 padding: '10px 20px', 
                                 borderRadius: '10px', 
-                                background: isLoading ? '#94a3b8' : '#059669', 
+                                background: isLoading ? '#94a3b8' : '#B91C1C', 
                                 color: 'white', 
                                 border: 'none', 
                                 fontWeight: 700, 
@@ -1232,8 +1232,8 @@ const AdminDashboard = () => {
                                         }}>
                                             <span>Order: #{cat.sort_order || idx + 1}</span>
                                             <span style={{
-                                                background: itemCount > 0 ? '#dcfce7' : '#f1f5f9',
-                                                color: itemCount > 0 ? '#166534' : '#64748b',
+                                                background: itemCount > 0 ? 'rgba(185,28,28,0.08)' : '#f1f5f9',
+                                                color: itemCount > 0 ? '#B91C1C' : '#64748b',
                                                 padding: '2px 8px',
                                                 borderRadius: '12px',
                                                 fontSize: '0.7rem',
@@ -1262,9 +1262,9 @@ const AdminDashboard = () => {
                                         </button>
                                         <button 
                                             onClick={() => {
-                                                console.log('🖱️ Delete button clicked for category:', cat);
-                                                console.log('🆔 Category ID:', cat.id, 'Type:', typeof cat.id);
-                                                console.log('📝 Category Name:', cat.name);
+                                                console.log('ðŸ–±ï¸ Delete button clicked for category:', cat);
+                                                console.log('ðŸ†” Category ID:', cat.id, 'Type:', typeof cat.id);
+                                                console.log('ðŸ“ Category Name:', cat.name);
                                                 deleteCat(cat.id);
                                             }} 
                                             disabled={isLoading}
@@ -1389,11 +1389,11 @@ const AdminDashboard = () => {
         return (
             <div style={{ background: 'white', padding: '28px', borderRadius: '20px', border: '1px solid #e2e8f0', boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '12px' }}>
-                    <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: '#0c250d', fontFamily: 'Outfit, sans-serif' }}> Customer Orders History</h2>
+                    <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}> Customer Orders History</h2>
                     <button
                         onClick={exportOrdersCSV}
                         disabled={orders.length === 0}
-                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 20px', borderRadius: '12px', border: 'none', background: orders.length === 0 ? '#e2e8f0' : 'linear-gradient(135deg, #0c250d 0%, #1a4a1c 100%)', color: orders.length === 0 ? '#94a3b8' : '#F9B700', fontWeight: 800, fontSize: '0.88rem', cursor: orders.length === 0 ? 'not-allowed' : 'pointer', boxShadow: orders.length === 0 ? 'none' : '0 4px 12px rgba(12,37,13,0.25)', fontFamily: 'Outfit, sans-serif' }}
+                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 20px', borderRadius: '12px', border: 'none', background: orders.length === 0 ? '#e2e8f0' : 'linear-gradient(135deg, #DC2626 0%, #B91C1C 100%)', color: orders.length === 0 ? '#94a3b8' : '#F59E0B', fontWeight: 800, fontSize: '0.88rem', cursor: orders.length === 0 ? 'not-allowed' : 'pointer', boxShadow: orders.length === 0 ? 'none' : '0 4px 12px rgba(185,28,28,0.25)', fontFamily: 'Outfit, sans-serif' }}
                     >
                         <FileText size={16} /> Export CSV ({orders.length})
                     </button>
@@ -1506,25 +1506,25 @@ const AdminDashboard = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
                 {/* Fulfillment Summary Cards */}
                 <div style={{ background: 'white', padding: '24px', borderRadius: '20px', border: '1px solid #e2e8f0' }}>
-                    <h2 style={{ margin: '0 0 8px', fontSize: '1.4rem', fontWeight: 800, color: '#0c250d', fontFamily: 'Outfit, sans-serif' }}>
+                    <h2 style={{ margin: '0 0 8px', fontSize: '1.4rem', fontWeight: 800, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
                          Fulfillment Methods
                     </h2>
                     <p style={{ color: '#64748b', fontSize: '0.88rem', margin: '0 0 20px' }}>
                         Supported checkout order types for store customers.
                     </p>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
-                        <div style={{ padding: '18px', background: '#f0fdf4', borderRadius: '16px', border: '1.5px solid #bbf7d0', display: 'flex', alignItems: 'center', gap: '14px' }}>
-                            <div style={{ background: '#166534', color: 'white', borderRadius: '50%', padding: '10px', display: 'flex' }}><ShoppingBag size={22} /></div>
+                        <div style={{ padding: '18px', background: '#FFF8F0', borderRadius: '16px', border: '1.5px solid #bbf7d0', display: 'flex', alignItems: 'center', gap: '14px' }}>
+                            <div style={{ background: '#B91C1C', color: 'white', borderRadius: '50%', padding: '10px', display: 'flex' }}><ShoppingBag size={22} /></div>
                             <div>
-                                <h4 style={{ margin: '0 0 2px', fontSize: '1.05rem', color: '#166534', fontWeight: 900 }}>Pickup</h4>
-                                <span style={{ fontSize: '0.78rem', color: '#15803d', fontWeight: 700 }}> Active (Free / Store Claim)</span>
+                                <h4 style={{ margin: '0 0 2px', fontSize: '1.05rem', color: '#B91C1C', fontWeight: 900 }}>Pickup</h4>
+                                <span style={{ fontSize: '0.78rem', color: '#B91C1C', fontWeight: 700 }}> Active (Free / Store Claim)</span>
                             </div>
                         </div>
-                        <div style={{ padding: '18px', background: '#f0fdf4', borderRadius: '16px', border: '1.5px solid #bbf7d0', display: 'flex', alignItems: 'center', gap: '14px' }}>
-                            <div style={{ background: '#166534', color: 'white', borderRadius: '50%', padding: '10px', display: 'flex' }}><Truck size={22} /></div>
+                        <div style={{ padding: '18px', background: '#FFF8F0', borderRadius: '16px', border: '1.5px solid #bbf7d0', display: 'flex', alignItems: 'center', gap: '14px' }}>
+                            <div style={{ background: '#B91C1C', color: 'white', borderRadius: '50%', padding: '10px', display: 'flex' }}><Truck size={22} /></div>
                             <div>
-                                <h4 style={{ margin: '0 0 2px', fontSize: '1.05rem', color: '#166534', fontWeight: 900 }}>Delivery</h4>
-                                <span style={{ fontSize: '0.78rem', color: '#15803d', fontWeight: 700 }}> Active ({deliveryLocations.length} Barangay Rates)</span>
+                                <h4 style={{ margin: '0 0 2px', fontSize: '1.05rem', color: '#B91C1C', fontWeight: 900 }}>Delivery</h4>
+                                <span style={{ fontSize: '0.78rem', color: '#B91C1C', fontWeight: 700 }}> Active ({deliveryLocations.length} Barangay Rates)</span>
                             </div>
                         </div>
                         <div style={{ padding: '18px', background: '#fffbeb', borderRadius: '16px', border: '1.5px solid #fef3c7', display: 'flex', alignItems: 'center', gap: '14px' }}>
@@ -1541,7 +1541,7 @@ const AdminDashboard = () => {
                 <div style={{ background: 'white', padding: '28px', borderRadius: '20px', border: '1px solid #e2e8f0', boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '14px' }}>
                         <div>
-                            <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: '#0c250d', fontFamily: 'Outfit, sans-serif' }}>
+                            <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
                                  Barangay Delivery Rates
                             </h3>
                             <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: '0.85rem' }}>
@@ -1567,8 +1567,8 @@ const AdminDashboard = () => {
                                     display: 'flex',
                                     alignItems: 'center',
                                     gap: '8px',
-                                    background: '#0c250d',
-                                    color: '#F9B700',
+                                    background: '#1C0505',
+                                    color: '#F59E0B',
                                     border: 'none',
                                     padding: '10px 18px',
                                     borderRadius: '12px',
@@ -1595,11 +1595,11 @@ const AdminDashboard = () => {
                             <tbody>
                                 {filteredLocations.map((loc, idx) => (
                                     <tr key={loc.id || loc.name || idx} style={{ borderBottom: '1px solid #f1f5f9', background: idx % 2 === 0 ? 'white' : '#fafafa' }}>
-                                        <td style={{ padding: '14px 16px', fontWeight: 700, color: '#0c250d', fontSize: '0.95rem' }}>
+                                        <td style={{ padding: '14px 16px', fontWeight: 700, color: '#1C0505', fontSize: '0.95rem' }}>
                                              {loc.name}
                                         </td>
                                         <td style={{ padding: '14px 16px' }}>
-                                            <span style={{ background: '#dcfce7', color: '#166534', padding: '6px 14px', borderRadius: '20px', fontWeight: 800, fontSize: '0.9rem' }}>
+                                            <span style={{ background: 'rgba(185,28,28,0.08)', color: '#B91C1C', padding: '6px 14px', borderRadius: '20px', fontWeight: 800, fontSize: '0.9rem' }}>
                                                 {loc.charge}
                                             </span>
                                         </td>
@@ -1643,11 +1643,11 @@ const AdminDashboard = () => {
                             boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)', overflow: 'hidden'
                         }}>
                             <div style={{
-                                background: 'linear-gradient(135deg, #091f0a 0%, #0d2b0e 100%)',
+                                background: 'linear-gradient(135deg, #1C0505 0%, #450a0a 100%)',
                                 color: 'white', padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center'
                             }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                    <Truck color="#F9B700" size={22} />
+                                    <Truck color="#F59E0B" size={22} />
                                     <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 900, color: 'white' }}>
                                         {editingLoc ? `Edit Delivery Fee: ${editingLoc.name}` : 'Add New Delivery Barangay'}
                                     </h3>
@@ -1689,7 +1689,7 @@ const AdminDashboard = () => {
 
                                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px', paddingTop: '16px', borderTop: '1px solid #e2e8f0' }}>
                                     <button type="button" onClick={() => setIsLocModalOpen(false)} style={{ padding: '10px 18px', borderRadius: '10px', border: '1px solid #cbd5e1', background: 'white', fontWeight: 700, cursor: 'pointer' }}>Cancel</button>
-                                    <button type="submit" style={{ padding: '10px 22px', borderRadius: '10px', border: 'none', background: '#0c250d', color: '#F9B700', fontWeight: 900, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}><Save size={16} /> Save Rate</button>
+                                    <button type="submit" style={{ padding: '10px 22px', borderRadius: '10px', border: 'none', background: '#1C0505', color: '#F59E0B', fontWeight: 900, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}><Save size={16} /> Save Rate</button>
                                 </div>
                             </form>
                         </div>
@@ -1904,14 +1904,14 @@ const AdminDashboard = () => {
                 {/* Header */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '14px' }}>
                     <div>
-                        <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: '#0c250d', fontFamily: 'Outfit, sans-serif' }}>
+                        <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
                              Payment Methods Manager
                         </h2>
                         <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: '0.88rem' }}>
                             Manage customer payment channels (GCash, Maya, Bank Transfer, COD, etc.)
                         </p>
                     </div>
-                    <button onClick={openAddModal} style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#0c250d', color: '#F9B700', border: 'none', padding: '10px 20px', borderRadius: '12px', fontWeight: 800, fontSize: '0.9rem', cursor: 'pointer', boxShadow: '0 4px 14px rgba(12,37,13,0.25)' }}>
+                    <button onClick={openAddModal} style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#1C0505', color: '#F59E0B', border: 'none', padding: '10px 20px', borderRadius: '12px', fontWeight: 800, fontSize: '0.9rem', cursor: 'pointer', boxShadow: '0 4px 14px rgba(185,28,28,0.25)' }}>
                         <Plus size={18} /> Add Payment Method
                     </button>
                 </div>
@@ -1929,15 +1929,15 @@ const AdminDashboard = () => {
                                     {/* Title row */}
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                            <div style={{ background: isActive ? '#f0fdf4' : '#f1f5f9', color: isActive ? '#166534' : '#64748b', padding: '8px', borderRadius: '10px' }}>
+                                            <div style={{ background: isActive ? '#FFF8F0' : '#f1f5f9', color: isActive ? '#B91C1C' : '#64748b', padding: '8px', borderRadius: '10px' }}>
                                                 <CreditCard size={20} />
                                             </div>
                                             <div>
-                                                <h4 style={{ margin: 0, fontSize: '1.1rem', color: '#0c250d', fontWeight: 900 }}>{p.name}</h4>
+                                                <h4 style={{ margin: 0, fontSize: '1.1rem', color: '#1C0505', fontWeight: 900 }}>{p.name}</h4>
                                                 <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>ID: {p.id}</span>
                                             </div>
                                         </div>
-                                        <button onClick={() => toggleActiveStatus(p)} style={{ padding: '4px 10px', borderRadius: '20px', border: 'none', fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer', background: isActive ? '#dcfce7' : '#fee2e2', color: isActive ? '#166534' : '#991b1b' }}>
+                                        <button onClick={() => toggleActiveStatus(p)} style={{ padding: '4px 10px', borderRadius: '20px', border: 'none', fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer', background: isActive ? 'rgba(185,28,28,0.08)' : '#fee2e2', color: isActive ? '#B91C1C' : '#991b1b' }}>
                                             {isActive ? ' Active' : ' Inactive'}
                                         </button>
                                     </div>
@@ -1945,10 +1945,10 @@ const AdminDashboard = () => {
                                     {/* Account details */}
                                     <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: '10px', marginBottom: '12px', border: '1px solid #f1f5f9' }}>
                                         <div style={{ fontSize: '0.85rem', color: '#334155', marginBottom: '4px' }}>
-                                            <span style={{ color: '#64748b', fontWeight: 600 }}>Number/Phone:</span> <strong style={{ color: '#0c250d' }}>{accNo}</strong>
+                                            <span style={{ color: '#64748b', fontWeight: 600 }}>Number/Phone:</span> <strong style={{ color: '#1C0505' }}>{accNo}</strong>
                                         </div>
                                         <div style={{ fontSize: '0.85rem', color: '#334155' }}>
-                                            <span style={{ color: '#64748b', fontWeight: 600 }}>Account Name:</span> <strong style={{ color: '#0c250d' }}>{accName}</strong>
+                                            <span style={{ color: '#64748b', fontWeight: 600 }}>Account Name:</span> <strong style={{ color: '#1C0505' }}>{accName}</strong>
                                         </div>
                                         {p.instructions && (
                                             <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '8px', fontStyle: 'italic', borderTop: '1px solid #e2e8f0', paddingTop: '6px' }}>
@@ -1968,7 +1968,7 @@ const AdminDashboard = () => {
 
                                 {/* Actions */}
                                 <div style={{ display: 'flex', gap: '8px', paddingTop: '8px', borderTop: '1px solid #f1f5f9' }}>
-                                    <button onClick={() => openEditModal(p)} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '8px', borderRadius: '8px', border: '1px solid #cbd5e1', background: 'white', color: '#0c250d', fontWeight: 800, fontSize: '0.82rem', cursor: 'pointer' }}>
+                                    <button onClick={() => openEditModal(p)} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '8px', borderRadius: '8px', border: '1px solid #cbd5e1', background: 'white', color: '#1C0505', fontWeight: 800, fontSize: '0.82rem', cursor: 'pointer' }}>
                                         <Edit2 size={14} /> Edit
                                     </button>
                                     <button onClick={() => handleDeleteMethod(p.id, p.name)} style={{ padding: '8px 12px', borderRadius: '8px', border: 'none', background: '#fee2e2', color: '#ef4444', fontWeight: 800, fontSize: '0.82rem', cursor: 'pointer' }} title="Delete">
@@ -1986,9 +1986,9 @@ const AdminDashboard = () => {
                         <div style={{ background: 'white', borderRadius: '24px', maxWidth: '500px', width: '100%', maxHeight: '90vh', display: 'flex', flexDirection: 'column', boxShadow: '0 25px 50px -12px rgba(0,0,0,0.35)', overflow: 'hidden' }} onClick={e => e.stopPropagation()}>
 
                             {/* Modal Header */}
-                            <div style={{ background: 'linear-gradient(135deg, #091f0a 0%, #0d2b0e 100%)', color: 'white', padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
+                            <div style={{ background: 'linear-gradient(135deg, #1C0505 0%, #450a0a 100%)', color: 'white', padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                    <CreditCard color="#F9B700" size={22} />
+                                    <CreditCard color="#F59E0B" size={22} />
                                     <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 900, color: 'white' }}>
                                         {editingMethod ? `Edit: ${editingMethod.name}` : 'Add New Payment Method'}
                                     </h3>
@@ -2037,7 +2037,7 @@ const AdminDashboard = () => {
                                                         )}
                                                     </div>
                                                     <div style={{ flex: 1 }}>
-                                                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', padding: '8px 16px', borderRadius: '10px', background: isUploadingQR ? '#e2e8f0' : '#0c250d', color: isUploadingQR ? '#64748b' : '#F9B700', fontWeight: 800, fontSize: '0.82rem', cursor: isUploadingQR ? 'not-allowed' : 'pointer' }}>
+                                                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', padding: '8px 16px', borderRadius: '10px', background: isUploadingQR ? '#e2e8f0' : '#1C0505', color: isUploadingQR ? '#64748b' : '#F59E0B', fontWeight: 800, fontSize: '0.82rem', cursor: isUploadingQR ? 'not-allowed' : 'pointer' }}>
                                                             <Camera size={15} />
                                                             {isUploadingQR ? 'Processing' : 'Upload QR Code'}
                                                             <input type="file" accept="image/*" onChange={handleQRUpload} disabled={isUploadingQR} style={{ display: 'none' }} />
@@ -2048,7 +2048,7 @@ const AdminDashboard = () => {
                                                             </button>
                                                         )}
                                                         {uploadStatus && (
-                                                            <p style={{ margin: '6px 0 0', fontSize: '0.75rem', color: uploadStatus.startsWith('') ? '#ef4444' : '#059669', fontWeight: 600 }}>{uploadStatus}</p>
+                                                            <p style={{ margin: '6px 0 0', fontSize: '0.75rem', color: uploadStatus.startsWith('') ? '#ef4444' : '#B91C1C', fontWeight: 600 }}>{uploadStatus}</p>
                                                         )}
                                                         {!uploadStatus && (
                                                             <p style={{ margin: '6px 0 0', fontSize: '0.72rem', color: '#94a3b8' }}>PNG or JPG. Shown to customers during checkout.</p>
@@ -2059,15 +2059,15 @@ const AdminDashboard = () => {
                                         )}
 
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                            <input type="checkbox" id="is_active_chk" checked={formData.is_active} onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })} style={{ width: '18px', height: '18px', accentColor: '#0c250d', cursor: 'pointer' }} />
-                                            <label htmlFor="is_active_chk" style={{ fontWeight: 700, fontSize: '0.9rem', color: '#0c250d', cursor: 'pointer' }}>Enable this payment method for checkout</label>
+                                            <input type="checkbox" id="is_active_chk" checked={formData.is_active} onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })} style={{ width: '18px', height: '18px', accentColor: '#1C0505', cursor: 'pointer' }} />
+                                            <label htmlFor="is_active_chk" style={{ fontWeight: 700, fontSize: '0.9rem', color: '#1C0505', cursor: 'pointer' }}>Enable this payment method for checkout</label>
                                         </div>
                                     </div>
 
                                     {/* Footer */}
                                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', padding: '16px 24px', borderTop: '1px solid #e2e8f0', background: 'white' }}>
                                         <button type="button" onClick={resetModal} style={{ padding: '10px 18px', borderRadius: '10px', border: '1px solid #cbd5e1', background: 'white', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>Cancel</button>
-                                        <button type="submit" disabled={isUploadingQR} style={{ padding: '10px 22px', borderRadius: '10px', border: 'none', background: isUploadingQR ? '#94a3b8' : '#0c250d', color: '#F9B700', fontWeight: 900, cursor: isUploadingQR ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: '8px', fontFamily: 'Outfit, sans-serif' }}>
+                                        <button type="submit" disabled={isUploadingQR} style={{ padding: '10px 22px', borderRadius: '10px', border: 'none', background: isUploadingQR ? '#94a3b8' : '#1C0505', color: '#F59E0B', fontWeight: 900, cursor: isUploadingQR ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: '8px', fontFamily: 'Outfit, sans-serif' }}>
                                             <Save size={16} /> {isUploadingQR ? 'Wait' : 'Save Method'}
                                         </button>
                                     </div>
@@ -2172,7 +2172,7 @@ const AdminDashboard = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
                 {/* General Settings Form */}
                 <div style={{ background: 'white', padding: '28px', borderRadius: '20px', border: '1px solid #e2e8f0', boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
-                    <h2 style={{ margin: '0 0 24px', fontSize: '1.4rem', fontWeight: 800, color: '#0c250d', fontFamily: 'Outfit, sans-serif' }}>
+                    <h2 style={{ margin: '0 0 24px', fontSize: '1.4rem', fontWeight: 800, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
                          General Store Settings
                     </h2>
                     <form onSubmit={handleSave}>
@@ -2211,8 +2211,8 @@ const AdminDashboard = () => {
                         <div style={{ marginTop: '36px', paddingTop: '28px', borderTop: '2px dashed #e2e8f0' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px', flexWrap: 'wrap', gap: '12px' }}>
                                 <div>
-                                    <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: '#0c250d', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                        <ImageIcon color="#F9B700" size={22} /> Hero Section Slideshow Banners ({banners.length})
+                                    <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: '#1C0505', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                        <ImageIcon color="#F59E0B" size={22} /> Hero Section Slideshow Banners ({banners.length})
                                     </h3>
                                     <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: '0.85rem' }}>
                                         Manage background slide images displayed in the main website Hero section
@@ -2224,7 +2224,7 @@ const AdminDashboard = () => {
                                     alignItems: 'center',
                                     gap: '8px',
                                     background: '#f1f5f9',
-                                    color: '#0c250d',
+                                    color: '#1C0505',
                                     padding: '10px 18px',
                                     borderRadius: '12px',
                                     fontWeight: 700,
@@ -2250,8 +2250,8 @@ const AdminDashboard = () => {
                                     type="button"
                                     onClick={handleAddBanner}
                                     style={{
-                                        background: '#0c250d',
-                                        color: '#F9B700',
+                                        background: '#1C0505',
+                                        color: '#F59E0B',
                                         border: 'none',
                                         padding: '10px 20px',
                                         borderRadius: '12px',
@@ -2301,8 +2301,8 @@ const AdminDashboard = () => {
                                             position: 'absolute',
                                             top: '10px',
                                             left: '10px',
-                                            background: '#0c250d',
-                                            color: '#F9B700',
+                                            background: '#1C0505',
+                                            color: '#F59E0B',
                                             padding: '4px 10px',
                                             borderRadius: '10px',
                                             fontSize: '0.75rem',
@@ -2359,8 +2359,8 @@ const AdminDashboard = () => {
                                 marginTop: '32px',
                                 padding: '14px 32px',
                                 borderRadius: '14px',
-                                background: '#0c250d',
-                                color: '#F9B700',
+                                background: '#1C0505',
+                                color: '#F59E0B',
                                 border: 'none',
                                 fontWeight: 900,
                                 fontSize: '1rem',
@@ -2368,7 +2368,7 @@ const AdminDashboard = () => {
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '10px',
-                                boxShadow: '0 4px 15px rgba(12,37,13,0.25)'
+                                boxShadow: '0 4px 15px rgba(185,28,28,0.25)'
                             }}
                         >
                             <Save size={18} /> Save All Store & Slideshow Settings
@@ -2380,19 +2380,19 @@ const AdminDashboard = () => {
     };
 
     // 
-    // MAIN LAYOUT RENDER (LUXURY DARK GREEN & GOLD BRAND THEME)
+    // MAIN LAYOUT RENDER â€” STEAK FACTORY BRAND THEME
     // 
     return (
-        <div style={{ display: 'flex', minHeight: '100vh', background: '#f8fafc', fontFamily: 'Outfit, sans-serif' }}>
+        <div style={{ display: 'flex', minHeight: '100vh', background: '#FFF8F0', fontFamily: 'Outfit, sans-serif' }}>
             {/* Sidebar Navigation */}
             <aside style={{
                 width: '260px',
-                background: 'linear-gradient(180deg, #091f0a 0%, #0d2b0e 100%)',
+                background: 'linear-gradient(180deg, #1C0505 0%, #450a0a 100%)',
                 color: 'white',
                 padding: '28px 18px',
                 position: 'fixed',
                 height: '100vh',
-                boxShadow: '4px 0 20px rgba(0,0,0,0.15)',
+                boxShadow: '4px 0 20px rgba(0,0,0,0.25)',
                 zIndex: 100,
                 display: 'flex',
                 flexDirection: 'column',
@@ -2400,10 +2400,10 @@ const AdminDashboard = () => {
             }}>
                 <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '36px', paddingLeft: '6px' }}>
-                        <img src={storeSettings.logo_url || "/logo.png"} alt="Logo" style={{ height: '42px', width: '42px', borderRadius: '50%', border: '2px solid #F9B700', background: 'white', objectFit: 'cover' }} onError={(e) => { e.currentTarget.src = '/logo.png'; }} />
+                        <img src={storeSettings.logo_url || "/logo.png"} alt="Logo" style={{ height: '42px', width: '42px', borderRadius: '50%', border: '2px solid #F59E0B', background: 'white', objectFit: 'cover' }} onError={(e) => { e.currentTarget.src = '/logo.png'; }} />
                         <div>
-                            <div style={{ fontSize: '1.02rem', fontWeight: 900, color: '#F9B700', lineHeight: 1.1 }}>Chilled & Frozen</div>
-                            <span style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase', letterSpacing: '0.8px', fontWeight: 600 }}>Admin Portal</span>
+                            <div style={{ fontSize: '1.02rem', fontWeight: 900, color: '#F59E0B', lineHeight: 1.1 }}>Steak Factory</div>
+                            <span style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.65)', textTransform: 'uppercase', letterSpacing: '0.8px', fontWeight: 600 }}>Admin Portal</span>
                         </div>
                     </div>
 
@@ -2492,7 +2492,7 @@ const AdminDashboard = () => {
                         top: '20px',
                         left: '58%',
                         transform: 'translateX(-50%)',
-                        background: /error|could not|not saved|not to the database|not from the database|❌/i.test(message) ? '#ef4444' : '#059669',
+                        background: /error|could not|not saved|not to the database|not from the database|âŒ/i.test(message) ? '#ef4444' : '#B91C1C',
                         color: 'white',
                         padding: '12px 24px',
                         borderRadius: '14px',
@@ -2516,29 +2516,29 @@ const AdminDashboard = () => {
                     background: 'white',
                     padding: '16px 28px',
                     borderRadius: '18px',
-                    border: '1px solid #e2e8f0',
-                    boxShadow: '0 4px 15px rgba(0,0,0,0.02)'
+                    border: '1px solid #F0E8E4',
+                    boxShadow: '0 4px 15px rgba(185,28,28,0.05)'
                 }}>
                     <div>
-                        <h1 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 900, color: '#0c250d', fontFamily: 'Outfit, sans-serif' }}>
-                            {activeTab === 'menu' && ' Menu & Product Catalog Editor'}
-                            {activeTab === 'categories' && ' Store Categories'}
-                            {activeTab === 'orders' && ' Customer Orders Manager'}
-                            {activeTab === 'analytics' && ' Sales Analytics'}
-                            {activeTab === 'orderTypes' && ' Order & Fulfillment Methods'}
-                            {activeTab === 'payment' && ' Payment Methods'}
-                            {activeTab === 'settings' && ' Store General Settings'}
+                        <h1 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 900, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
+                            {activeTab === 'menu' && 'ðŸ¥© Product Catalog Editor'}
+                            {activeTab === 'categories' && 'ðŸ·ï¸ Store Categories'}
+                            {activeTab === 'orders' && 'ðŸ“¦ Customer Orders'}
+                            {activeTab === 'analytics' && 'ðŸ“Š Sales Analytics'}
+                            {activeTab === 'orderTypes' && 'ðŸšš Order & Fulfillment Methods'}
+                            {activeTab === 'payment' && 'ðŸ’³ Payment Methods'}
+                            {activeTab === 'settings' && 'âš™ï¸ Store General Settings'}
                         </h1>
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                         <span style={{
                             padding: '6px 14px', borderRadius: '20px', fontSize: '0.78rem', fontWeight: 800,
-                            background: '#dcfce7', color: '#166534'
+                            background: 'rgba(185,28,28,0.08)', color: '#B91C1C'
                         }}>
-                             Store Active
+                            ðŸ”´ Steak Factory
                         </span>
-                        <a href="/" target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#0c250d', color: '#F9B700', textDecoration: 'none', padding: '8px 16px', borderRadius: '12px', fontSize: '0.82rem', fontWeight: 800 }}>
+                        <a href="/" target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'linear-gradient(135deg,#DC2626 0%,#B91C1C 100%)', color: '#fff', textDecoration: 'none', padding: '8px 16px', borderRadius: '12px', fontSize: '0.82rem', fontWeight: 800 }}>
                             <span>View Live Store</span> <ExternalLink size={14} />
                         </a>
                     </div>
@@ -2560,19 +2560,19 @@ const AdminDashboard = () => {
 const SidebarItem = ({ icon, label, active, onClick, badge }) => (
     <button onClick={onClick} style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '11px 16px',
-        background: active ? '#F9B700' : 'transparent',
-        color: active ? '#081708' : 'rgba(255,255,255,0.85)',
+        background: active ? '#F59E0B' : 'transparent',
+        color: active ? '#1C0505' : 'rgba(255,255,255,0.85)',
         border: 'none', borderRadius: '12px', cursor: 'pointer', fontSize: '0.9rem', fontWeight: active ? 800 : 600,
         textAlign: 'left', width: '100%', transition: 'all 0.2s ease',
-        boxShadow: active ? '0 4px 15px rgba(249,183,0,0.35)' : 'none'
+        boxShadow: active ? '0 4px 15px rgba(245,158,11,0.4)' : 'none'
     }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             {icon} <span>{label}</span>
         </div>
         {badge > 0 && (
             <span style={{
-                background: active ? '#081708' : '#ef4444',
-                color: active ? '#F9B700' : 'white',
+                background: active ? '#1C0505' : '#ef4444',
+                color: active ? '#F59E0B' : 'white',
                 padding: '2px 8px', borderRadius: '10px', fontSize: '0.72rem', fontWeight: 800
             }}>
                 {badge}
@@ -2581,7 +2581,7 @@ const SidebarItem = ({ icon, label, active, onClick, badge }) => (
     </button>
 );
 
-const inputStyle = { width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', outline: 'none', fontSize: '0.92rem' };
+const inputStyle = { width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1.5px solid #E7E0DC', outline: 'none', fontSize: '0.92rem', fontFamily: 'Inter, sans-serif', color: '#1C1917', background: '#fff' };
 
 // ========== SALES ANALYTICS COMPONENT ==========
 const SalesAnalytics = () => {
@@ -2710,8 +2710,8 @@ const SalesAnalytics = () => {
                             padding: '8px 18px',
                             borderRadius: '12px',
                             border: dateRange === d ? '2px solid #0c250d' : '1px solid #cbd5e1',
-                            background: dateRange === d ? '#0c250d' : 'white',
-                            color: dateRange === d ? '#F9B700' : '#475569',
+                            background: dateRange === d ? '#1C0505' : 'white',
+                            color: dateRange === d ? '#F59E0B' : '#475569',
                             fontWeight: 800,
                             fontSize: '0.82rem',
                             cursor: 'pointer',
@@ -2728,7 +2728,7 @@ const SalesAnalytics = () => {
                 <div style={statCardStyle('linear-gradient(135deg, #059669 0%, #10b981 100%)')}>
                     <div style={{ opacity: 0.12, position: 'absolute', right: -8, top: -8 }}><DollarSign size={80} /></div>
                     <div style={{ fontSize: '0.78rem', fontWeight: 700, opacity: 0.85, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Total Revenue</div>
-                    <div style={{ fontSize: '1.6rem', fontWeight: 900, marginTop: '6px' }}>₱{totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
+                    <div style={{ fontSize: '1.6rem', fontWeight: 900, marginTop: '6px' }}>â‚±{totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
                     <div style={{ fontSize: '0.75rem', marginTop: '4px', opacity: 0.8 }}>{completedOrders.length} completed orders</div>
                 </div>
                 <div style={statCardStyle('linear-gradient(135deg, #0284c7 0%, #38bdf8 100%)')}>
@@ -2740,7 +2740,7 @@ const SalesAnalytics = () => {
                 <div style={statCardStyle('linear-gradient(135deg, #7c3aed 0%, #a78bfa 100%)')}>
                     <div style={{ opacity: 0.12, position: 'absolute', right: -8, top: -8 }}><TrendingUp size={80} /></div>
                     <div style={{ fontSize: '0.78rem', fontWeight: 700, opacity: 0.85, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Avg Order Value</div>
-                    <div style={{ fontSize: '1.6rem', fontWeight: 900, marginTop: '6px' }}>₱{avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                    <div style={{ fontSize: '1.6rem', fontWeight: 900, marginTop: '6px' }}>â‚±{avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                     <div style={{ fontSize: '0.75rem', marginTop: '4px', opacity: 0.8 }}>{totalItems} items sold</div>
                 </div>
                 <div style={statCardStyle('linear-gradient(135deg, #dc2626 0%, #f87171 100%)')}>
@@ -2755,8 +2755,8 @@ const SalesAnalytics = () => {
 
             {/* Store Visits: ordered vs. browsed only */}
             <div style={{ background: 'white', borderRadius: '20px', padding: '24px', border: '1px solid #e2e8f0', boxShadow: '0 4px 15px rgba(0,0,0,0.04)' }}>
-                <h3 style={{ margin: '0 0 4px', fontSize: '1rem', fontWeight: 900, color: '#0c250d', fontFamily: 'Outfit, sans-serif' }}>
-                    👥 Store Visits (last {dateRange} days)
+                <h3 style={{ margin: '0 0 4px', fontSize: '1rem', fontWeight: 900, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
+                    ðŸ‘¥ Store Visits (last {dateRange} days)
                 </h3>
                 <p style={{ margin: '0 0 18px', fontSize: '0.78rem', color: '#64748b' }}>
                     Each visitor is counted once per day. A visit counts as "ordered" when that visitor sent an order.
@@ -2767,8 +2767,8 @@ const SalesAnalytics = () => {
                     <>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '14px', marginBottom: '18px' }}>
                             {[
-                                { label: 'Total Visits', value: totalVisits, sub: 'store visitors', color: '#0c250d', bg: '#f1f5f9', icon: <Users size={18} /> },
-                                { label: 'Visited & Ordered', value: orderedVisits, sub: 'sent an order', color: '#059669', bg: '#ecfdf5', icon: <ShoppingBag size={18} /> },
+                                { label: 'Total Visits', value: totalVisits, sub: 'store visitors', color: '#1C0505', bg: '#f1f5f9', icon: <Users size={18} /> },
+                                { label: 'Visited & Ordered', value: orderedVisits, sub: 'sent an order', color: '#B91C1C', bg: '#ecfdf5', icon: <ShoppingBag size={18} /> },
                                 { label: 'Visited Only', value: browsedOnlyVisits, sub: 'browsed, no order', color: '#d97706', bg: '#fffbeb', icon: <Eye size={18} /> },
                                 { label: 'Conversion Rate', value: `${conversionRate.toFixed(1)}%`, sub: 'visitors who ordered', color: '#7c3aed', bg: '#f5f3ff', icon: <TrendingUp size={18} /> }
                             ].map(s => (
@@ -2785,13 +2785,13 @@ const SalesAnalytics = () => {
                         <div style={{ display: 'flex', height: '14px', borderRadius: '8px', overflow: 'hidden', background: '#e2e8f0' }}>
                             {totalVisits > 0 && (
                                 <>
-                                    <div title={`Ordered: ${orderedVisits}`} style={{ width: `${(orderedVisits / totalVisits) * 100}%`, background: '#059669' }} />
+                                    <div title={`Ordered: ${orderedVisits}`} style={{ width: `${(orderedVisits / totalVisits) * 100}%`, background: '#B91C1C' }} />
                                     <div title={`Visited only: ${browsedOnlyVisits}`} style={{ width: `${(browsedOnlyVisits / totalVisits) * 100}%`, background: '#f59e0b' }} />
                                 </>
                             )}
                         </div>
                         <div style={{ display: 'flex', gap: '16px', marginTop: '8px', fontSize: '0.75rem', color: '#475569', fontWeight: 700, flexWrap: 'wrap' }}>
-                            <span><span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '3px', background: '#059669', marginRight: '6px' }} />Ordered</span>
+                            <span><span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '3px', background: '#B91C1C', marginRight: '6px' }} />Ordered</span>
                             <span><span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '3px', background: '#f59e0b', marginRight: '6px' }} />Visited only</span>
                             {totalVisits === 0 && <span style={{ color: '#94a3b8' }}>No visits recorded yet in this period.</span>}
                         </div>
@@ -2803,8 +2803,8 @@ const SalesAnalytics = () => {
             <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '20px' }}>
                 {/* Daily Sales Bar Chart */}
                 <div style={{ background: 'white', borderRadius: '20px', padding: '24px', border: '1px solid #e2e8f0', boxShadow: '0 4px 15px rgba(0,0,0,0.04)' }}>
-                    <h3 style={{ margin: '0 0 20px', fontSize: '1rem', fontWeight: 900, color: '#0c250d', fontFamily: 'Outfit, sans-serif' }}>
-                        📊 Daily Sales Revenue
+                    <h3 style={{ margin: '0 0 20px', fontSize: '1rem', fontWeight: 900, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
+                        ðŸ“Š Daily Sales Revenue
                     </h3>
                     <div style={{ display: 'flex', alignItems: 'flex-end', gap: '3px', height: '200px', padding: '0 4px' }}>
                         {Object.entries(dailySales).map(([day, amount]) => (
@@ -2822,7 +2822,7 @@ const SalesAnalytics = () => {
                                         minHeight: '4px',
                                         position: 'relative'
                                     }}
-                                    title={`${day}: ₱${amount.toLocaleString()}`}
+                                    title={`${day}: â‚±${amount.toLocaleString()}`}
                                 />
                                 <span style={{ fontSize: '0.55rem', color: '#94a3b8', fontWeight: 700, transform: 'rotate(-45deg)', transformOrigin: 'center', whiteSpace: 'nowrap' }}>
                                     {day}
@@ -2834,12 +2834,12 @@ const SalesAnalytics = () => {
 
                 {/* Order Status Distribution */}
                 <div style={{ background: 'white', borderRadius: '20px', padding: '24px', border: '1px solid #e2e8f0', boxShadow: '0 4px 15px rgba(0,0,0,0.04)' }}>
-                    <h3 style={{ margin: '0 0 20px', fontSize: '1rem', fontWeight: 900, color: '#0c250d', fontFamily: 'Outfit, sans-serif' }}>
-                        📋 Order Status
+                    <h3 style={{ margin: '0 0 20px', fontSize: '1rem', fontWeight: 900, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
+                        ðŸ“‹ Order Status
                     </h3>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                         {[
-                            { label: 'Completed', count: completedOrders.length, color: '#059669', bg: '#ecfdf5' },
+                            { label: 'Completed', count: completedOrders.length, color: '#B91C1C', bg: '#ecfdf5' },
                             { label: 'Pending', count: pendingOrders.length, color: '#d97706', bg: '#fffbeb' },
                             { label: 'Cancelled', count: cancelledOrders.length, color: '#dc2626', bg: '#fef2f2' }
                         ].map(s => (
@@ -2867,7 +2867,7 @@ const SalesAnalytics = () => {
                         {Object.entries(orderTypeCount).map(([type, count]) => (
                             <div key={type} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: '#f8fafc', borderRadius: '10px' }}>
                                 <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#334155', textTransform: 'capitalize' }}>{type}</span>
-                                <span style={{ background: '#0c250d', color: '#F9B700', padding: '2px 10px', borderRadius: '8px', fontSize: '0.75rem', fontWeight: 900 }}>{count}</span>
+                                <span style={{ background: '#1C0505', color: '#F59E0B', padding: '2px 10px', borderRadius: '8px', fontSize: '0.75rem', fontWeight: 900 }}>{count}</span>
                             </div>
                         ))}
                     </div>
@@ -2876,8 +2876,8 @@ const SalesAnalytics = () => {
 
             {/* Top Products */}
             <div style={{ background: 'white', borderRadius: '20px', padding: '24px', border: '1px solid #e2e8f0', boxShadow: '0 4px 15px rgba(0,0,0,0.04)' }}>
-                <h3 style={{ margin: '0 0 20px', fontSize: '1rem', fontWeight: 900, color: '#0c250d', fontFamily: 'Outfit, sans-serif' }}>
-                    🏆 Top Selling Products
+                <h3 style={{ margin: '0 0 20px', fontSize: '1rem', fontWeight: 900, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
+                    ðŸ† Top Selling Products
                 </h3>
                 {topProducts.length === 0 ? (
                     <div style={{ textAlign: 'center', padding: '40px 20px', color: '#94a3b8', fontSize: '0.9rem' }}>
@@ -2891,7 +2891,7 @@ const SalesAnalytics = () => {
                                     width: '32px',
                                     height: '32px',
                                     borderRadius: '10px',
-                                    background: idx === 0 ? '#F9B700' : idx === 1 ? '#94a3b8' : idx === 2 ? '#cd7f32' : '#e2e8f0',
+                                    background: idx === 0 ? '#F59E0B' : idx === 1 ? '#94a3b8' : idx === 2 ? '#cd7f32' : '#e2e8f0',
                                     color: idx < 3 ? 'white' : '#64748b',
                                     display: 'flex',
                                     alignItems: 'center',
@@ -2910,12 +2910,12 @@ const SalesAnalytics = () => {
                                         <div style={{
                                             height: '100%',
                                             width: `${(count / maxProductCount) * 100}%`,
-                                            background: idx === 0 ? '#F9B700' : 'linear-gradient(90deg, #059669, #10b981)',
+                                            background: idx === 0 ? '#F59E0B' : 'linear-gradient(90deg, #059669, #10b981)',
                                             borderRadius: '999px',
                                             transition: 'width 0.5s ease'
                                         }} />
                                     </div>
-                                    <span style={{ fontWeight: 900, fontSize: '0.88rem', color: '#059669', minWidth: '40px', textAlign: 'right' }}>{count} sold</span>
+                                    <span style={{ fontWeight: 900, fontSize: '0.88rem', color: '#B91C1C', minWidth: '40px', textAlign: 'right' }}>{count} sold</span>
                                 </div>
                             </div>
                         ))}
@@ -2927,3 +2927,4 @@ const SalesAnalytics = () => {
 };
 
 export default AdminDashboard;
+
