@@ -59,6 +59,7 @@ export default function Home() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [activeCategory, setActiveCategory] = useState('all');
+  const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
   /* ── Cart ──────────────────────────────────────────────── */
@@ -121,6 +122,7 @@ export default function Home() {
   const filteredProducts = products.filter(p => {
     if (activeCategory !== 'all' && p.category_id !== activeCategory) return false;
     if (p.out_of_stock) return false;
+    if (searchTerm && !p.name.toLowerCase().includes(searchTerm.toLowerCase())) return false;
     return true;
   });
 
@@ -266,6 +268,26 @@ Thank you!`;
               )}
             </div>
           </div>
+          {/* Search bar */}
+          {step === STEPS.CATALOG && (
+            <div className="header-search-bar">
+              <div className="container">
+                <div className="header-search-wrap">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#78716C', flexShrink: 0 }}><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <input
+                    type="text"
+                    placeholder="Search products…"
+                    value={searchTerm}
+                    onChange={e => setSearchTerm(e.target.value)}
+                    className="header-search-input"
+                  />
+                  {searchTerm && (
+                    <button onClick={() => setSearchTerm('')} className="header-search-clear">✕</button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </header>
       )}
 
