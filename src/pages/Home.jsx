@@ -316,10 +316,7 @@ Thank you!`;
             <ChevronRight size={20} />
           </button>
 
-          {/* Admin link */}
-          <Link to="/admin" style={{ position: 'absolute', bottom: 20, right: 24, fontSize: '0.72rem', color: 'rgba(255,255,255,0.3)', textDecoration: 'none' }}>
-            Admin
-          </Link>
+
         </section>
       )}
 
@@ -569,8 +566,6 @@ Thank you!`;
             </div>
             <div className="footer-bottom">
               © {new Date().getFullYear()} Steak Factory by Jonaz Virtucio. All rights reserved.
-              <span style={{ marginLeft: 16, opacity: 0.5 }}>·</span>
-              <Link to="/admin" style={{ marginLeft: 10, opacity: 0.4, color: 'inherit', textDecoration: 'none', fontSize: '0.72rem' }}>Admin</Link>
             </div>
           </div>
         </footer>
