@@ -255,17 +255,8 @@ Thank you!`;
           <div className="container header-inner">
             <button className="brand" onClick={() => { setStep(STEPS.LANDING); window.scrollTo({ top: 0 }); }} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
               <img src="/logo.png" alt="Steak Factory" className="brand-logo" onError={e => { e.target.style.display = 'none'; }} />
-              <div className="brand-text">
-                <span className="brand-name">STEAK FACTORY</span>
-                <span className="brand-sub">by Jonaz Virtucio</span>
-              </div>
             </button>
             <div className="header-right">
-              {orderMode && (
-                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'rgba(255,255,255,0.7)', background: 'rgba(255,255,255,0.1)', padding: '4px 12px', borderRadius: '999px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                  {orderMode}
-                </span>
-              )}
               {step === STEPS.CATALOG && (
                 <button className="btn-cart" onClick={() => setIsCartOpen(true)}>
                   <ShoppingBag size={16} />
