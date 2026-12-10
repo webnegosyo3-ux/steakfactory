@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   ShoppingBag, Plus, Minus, X, MessageSquare,
-  MapPin, Phone, ChevronRight, Truck, Store,
+  MapPin, Phone, ChevronLeft, ChevronRight, Truck, Store,
   CheckCircle, Copy, ArrowLeft, Package, Users, Star,
   Info, Flame
 } from 'lucide-react';
@@ -11,6 +11,13 @@ import { recordStoreVisit, markVisitOrdered } from '../visitTracking';
 
 /* ─── Messenger Page ID ───────────────────────────────────── */
 const MESSENGER_PAGE_ID = 'SteakFactoryByJonazVirtucio';
+
+const DEFAULT_HERO_SLIDES = [
+  '/hero.jpg',
+  '/hero-banner.png',
+  'https://images.unsplash.com/photo-1603048588665-791ca8aea617?auto=format&fit=crop&w=1000&q=80',
+  'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=1000&q=80',
+];
 
 /* ─── Statics ─────────────────────────────────────────────── */
 const STEPS = { LANDING: 'landing', ORDER_TYPE: 'orderType', CATALOG: 'catalog', RECEIPT: 'receipt' };
@@ -79,23 +86,40 @@ export default function Home() {
   const [sentOrder, setSentOrder] = useState(null);
   const [receiptCopied, setReceiptCopied] = useState(false);
 
+  /* ── Hero Slideshow (desktop) ──────────────────────────── */
+  const [heroSlides, setHeroSlides] = useState(DEFAULT_HERO_SLIDES);
+  const [activeSlide, setActiveSlide] = useState(0);
+
   const catalogRef = useRef(null);
 
   /* ── Track visit ───────────────────────────────────────── */
   useEffect(() => { recordStoreVisit(); }, []);
+
+  /* ── Auto-advance hero slideshow ───────────────────────── */
+  useEffect(() => {
+    if (step !== STEPS.LANDING || heroSlides.length <= 1) return;
+    const timer = setInterval(() => {
+      setActiveSlide(prev => (prev + 1) % heroSlides.length);
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [step, heroSlides.length]);
 
   /* ── Load products & categories ────────────────────────── */
   useEffect(() => {
     const load = async () => {
       setIsLoading(true);
       try {
-        const [{ data: cats }, { data: items }, { data: pays }] = await Promise.all([
+        const [{ data: cats }, { data: items }, { data: pays }, { data: settings }] = await Promise.all([
           supabase.from('categories').select('*').order('sort_order', { ascending: true }),
           supabase.from('menu_items').select('*').order('sort_order', { ascending: true }),
           supabase.from('payment_settings').select('*').eq('is_active', true),
+          supabase.from('store_settings').select('banner_images').limit(1).maybeSingle(),
         ]);
         if (cats) setCategories(cats);
         if (items) setProducts(items);
+        if (Array.isArray(settings?.banner_images) && settings.banner_images.length > 0) {
+          setHeroSlides(settings.banner_images);
+        }
         if (pays && pays.length) setPaymentSettings(pays);
         else setPaymentSettings([
           { id: 'gcash', name: 'GCash', account_number: '', account_name: '' },
@@ -250,7 +274,7 @@ Thank you!`;
      RENDER
   ══════════════════════════════════════════════════════════ */
   return (
-    <div>
+    <div style={step === STEPS.LANDING ? { background: '#C41010', minHeight: '100dvh', overflowX: 'hidden' } : undefined}>
       {/* ── Floating Messenger Chat Button ────────────────── */}
       <a
         href={`https://m.me/${MESSENGER_PAGE_ID}`}
@@ -324,13 +348,6 @@ Thank you!`;
           <div className="landing-inner">
             <div className="landing-left">
 
-              <img
-                src="/logo.png"
-                alt="Steak Factory by Jonaz Virtucio"
-                className="landing-logo"
-                onError={e => { e.target.src = '/logo.jpg'; }}
-              />
-
               <div className="landing-eyebrow">
                 <span className="landing-eyebrow-line" />
                 Welcome to
@@ -359,10 +376,55 @@ Thank you!`;
               </p>
 
               <button className="btn-view-catalog" onClick={handleViewCatalog}>
-                VIEW CATALOG
+                CLICK TO ORDER
                 <ChevronRight size={20} />
               </button>
 
+            </div>
+
+            <div className="landing-right">
+              <div className="hero-slideshow">
+                {heroSlides.map((src, idx) => (
+                  <img
+                    key={`${src}-${idx}`}
+                    src={src}
+                    alt={`Steak Factory highlight ${idx + 1}`}
+                    className={`hero-slide-img${idx === activeSlide ? ' active' : ''}`}
+                    onError={e => { e.currentTarget.style.display = 'none'; }}
+                  />
+                ))}
+                {heroSlides.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      className="hero-slide-nav prev"
+                      aria-label="Previous slide"
+                      onClick={() => setActiveSlide(prev => (prev - 1 + heroSlides.length) % heroSlides.length)}
+                    >
+                      <ChevronLeft size={20} />
+                    </button>
+                    <button
+                      type="button"
+                      className="hero-slide-nav next"
+                      aria-label="Next slide"
+                      onClick={() => setActiveSlide(prev => (prev + 1) % heroSlides.length)}
+                    >
+                      <ChevronRight size={20} />
+                    </button>
+                    <div className="hero-slide-dots">
+                      {heroSlides.map((_, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          aria-label={`Go to slide ${idx + 1}`}
+                          className={`hero-slide-dot${idx === activeSlide ? ' active' : ''}`}
+                          onClick={() => setActiveSlide(idx)}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </section>
@@ -416,14 +478,6 @@ Thank you!`;
               <div className="wholesale-note-bar">
                 <Info size={18} />
                 Wholesale orders require a minimum of <strong style={{ marginLeft: 4 }}>10 kg</strong> per order.
-              </div>
-            )}
-
-            {/* Retail free delivery note */}
-            {orderMode === 'retail' && (
-              <div className="wholesale-note-bar" style={{ background: 'rgba(5,150,105,0.07)', borderColor: 'rgba(5,150,105,0.25)', color: '#065f46' }}>
-                <Truck size={18} />
-                <strong>FREE DELIVERY</strong> for retail orders within Metro Manila!
               </div>
             )}
 

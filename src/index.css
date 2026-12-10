@@ -40,6 +40,9 @@
 
 html, body {
   min-height: 100vh;
+  overflow-x: hidden;
+  width: 100%;
+  max-width: 100%;
   font-family: 'Inter', sans-serif;
   background-color: var(--bg);
   color: var(--text);
@@ -173,7 +176,7 @@ img { display: block; }
 }
 
 /* Scrollbar */
-::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar { width: 6px; height: 0; }
 ::-webkit-scrollbar-track { background: #f5f0eb; }
 ::-webkit-scrollbar-thumb { background: var(--red); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--red-dark); }

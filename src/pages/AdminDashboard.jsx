@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { safeSetCache } from '../storageCache';
@@ -13,8 +13,6 @@ import {
     Package,
     Tag,
     Settings,
-    ChevronDown,
-    ChevronUp,
     Image as ImageIcon,
     X,
     List,
@@ -2080,72 +2078,6 @@ const AdminDashboard = () => {
         );
     };
     const StoreGeneralSettings = () => {
-        const [banners, setBanners] = useState(() => {
-            if (Array.isArray(storeSettings.banner_images) && storeSettings.banner_images.length > 0) {
-                return storeSettings.banner_images;
-            }
-            return [
-                'https://images.unsplash.com/photo-1603048588665-791ca8aea617?auto=format&fit=crop&q=80',
-                'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&q=80',
-                'https://images.unsplash.com/photo-1587593810167-a84920ea0781?auto=format&fit=crop&q=80'
-            ];
-        });
-
-        const [newBannerUrl, setNewBannerUrl] = useState('');
-        const [isUploading, setIsUploading] = useState(false);
-
-        // Saves slideshow changes immediately so the homepage matches what the admin sees.
-        const saveBanners = async (updated, successMsg) => {
-            const previous = banners;
-            setBanners(updated);
-            setStoreSettings(prev => ({ ...prev, banner_images: updated }));
-            try {
-                await persistStoreSettings({ banner_images: updated });
-                showMessage(successMsg);
-            } catch (err) {
-                setStoreSettings(prev => ({ ...prev, banner_images: previous }));
-                showMessage(` Could not save slideshow: ${err.message}`);
-            }
-        };
-
-        const handleAddBanner = (e) => {
-            e.preventDefault();
-            if (!newBannerUrl.trim()) return;
-            setNewBannerUrl('');
-            saveBanners([...banners, newBannerUrl.trim()], ' Slide image added!');
-        };
-
-        const handleRemoveBanner = (index) => {
-            if (banners.length <= 1) {
-                showMessage(' You should keep at least 1 hero banner image!');
-                return;
-            }
-            saveBanners(banners.filter((_, i) => i !== index), ' Slide image deleted!');
-        };
-
-        const handleFileUpload = async (e) => {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            setIsUploading(true);
-            try {
-                const publicUrl = await uploadImage(file, 'banners', { maxSize: 1600, quality: 0.8 });
-                await saveBanners([...banners, publicUrl], ' Hero banner image uploaded to Supabase!');
-            } catch (err) {
-                console.error(err);
-                showMessage('Error uploading banner image (check the "products" storage bucket exists and is public)');
-            } finally {
-                setIsUploading(false);
-            }
-        };
-
-        const handleMoveBanner = (fromIndex, toIndex) => {
-            if (toIndex < 0 || toIndex >= banners.length) return;
-            const updated = [...banners];
-            const [moved] = updated.splice(fromIndex, 1);
-            updated.splice(toIndex, 0, moved);
-            saveBanners(updated, ' Slide order updated!');
-        };
-
         const handleSave = async (e) => {
             e.preventDefault();
             const formData = new FormData(e.target);
@@ -2156,13 +2088,12 @@ const AdminDashboard = () => {
                 manual_status: formData.get('manualStatus'),
                 open_time: formData.get('openTime'),
                 close_time: formData.get('closeTime'),
-                logo_url: storeSettings.logo_url || '/logo.png',
-                banner_images: banners
+                logo_url: storeSettings.logo_url || '/logo.png'
             };
 
             try {
                 await persistStoreSettings(settingsObj);
-                showMessage(' Store general settings & Hero Slideshow updated successfully!');
+                showMessage(' Store general settings updated successfully!');
             } catch (err) {
                 showMessage(` Could not save settings: ${err.message}`);
             }
@@ -2207,151 +2138,6 @@ const AdminDashboard = () => {
                             </div>
                         </div>
 
-                        {/* HERO SLIDESHOW MANAGER SECTION */}
-                        <div style={{ marginTop: '36px', paddingTop: '28px', borderTop: '2px dashed #e2e8f0' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px', flexWrap: 'wrap', gap: '12px' }}>
-                                <div>
-                                    <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: '#1C0505', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                        <ImageIcon color="#F59E0B" size={22} /> Hero Section Slideshow Banners ({banners.length})
-                                    </h3>
-                                    <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: '0.85rem' }}>
-                                        Manage background slide images displayed in the main website Hero section
-                                    </p>
-                                </div>
-
-                                <label style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '8px',
-                                    background: '#f1f5f9',
-                                    color: '#1C0505',
-                                    padding: '10px 18px',
-                                    borderRadius: '12px',
-                                    fontWeight: 700,
-                                    fontSize: '0.85rem',
-                                    cursor: 'pointer',
-                                    border: '1px solid #cbd5e1'
-                                }}>
-                                    <Camera size={16} /> {isUploading ? 'Uploading...' : 'Upload Image File'}
-                                    <input type="file" accept="image/*" onChange={handleFileUpload} style={{ display: 'none' }} disabled={isUploading} />
-                                </label>
-                            </div>
-
-                            {/* Add Image by URL Input */}
-                            <div style={{ display: 'flex', gap: '10px', marginBottom: '24px' }}>
-                                <input
-                                    type="url"
-                                    placeholder="Paste Image URL (https://...)"
-                                    value={newBannerUrl}
-                                    onChange={(e) => setNewBannerUrl(e.target.value)}
-                                    style={{ ...inputStyle, flex: 1 }}
-                                />
-                                <button
-                                    type="button"
-                                    onClick={handleAddBanner}
-                                    style={{
-                                        background: '#1C0505',
-                                        color: '#F59E0B',
-                                        border: 'none',
-                                        padding: '10px 20px',
-                                        borderRadius: '12px',
-                                        fontWeight: 800,
-                                        fontSize: '0.88rem',
-                                        cursor: 'pointer',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '6px',
-                                        whiteSpace: 'nowrap'
-                                    }}
-                                >
-                                    <Plus size={16} /> Add Slide Image
-                                </button>
-                            </div>
-
-                            {/* Banner Cards Grid */}
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '16px' }}>
-                                {banners.map((url, idx) => (
-                                    <div
-                                        key={idx}
-                                        style={{
-                                            position: 'relative',
-                                            borderRadius: '16px',
-                                            overflow: 'hidden',
-                                            border: '2px solid #e2e8f0',
-                                            background: '#f8fafc',
-                                            boxShadow: '0 4px 12px rgba(0,0,0,0.05)'
-                                        }}
-                                    >
-                                        <img
-                                            src={url}
-                                            alt={`Slide ${idx + 1}`}
-                                            style={{
-                                                width: '100%',
-                                                height: '150px',
-                                                objectFit: 'cover',
-                                                display: 'block'
-                                            }}
-                                            onError={(e) => {
-                                                e.target.src = 'https://images.unsplash.com/photo-1603048588665-791ca8aea617?auto=format&fit=crop&q=80';
-                                            }}
-                                        />
-
-                                        {/* Slide Badge */}
-                                        <div style={{
-                                            position: 'absolute',
-                                            top: '10px',
-                                            left: '10px',
-                                            background: '#1C0505',
-                                            color: '#F59E0B',
-                                            padding: '4px 10px',
-                                            borderRadius: '10px',
-                                            fontSize: '0.75rem',
-                                            fontWeight: 800
-                                        }}>
-                                            Slide #{idx + 1}
-                                        </div>
-
-                                        {/* Actions Bar */}
-                                        <div style={{
-                                            padding: '10px 14px',
-                                            background: 'white',
-                                            display: 'flex',
-                                            justifyContent: 'space-between',
-                                            alignItems: 'center',
-                                            borderTop: '1px solid #e2e8f0'
-                                        }}>
-                                            <div style={{ display: 'flex', gap: '4px' }}>
-                                                <button
-                                                    type="button"
-                                                    disabled={idx === 0}
-                                                    onClick={() => handleMoveBanner(idx, idx - 1)}
-                                                    style={{ border: '1px solid #cbd5e1', background: idx === 0 ? '#f1f5f9' : 'white', borderRadius: '6px', padding: '4px 8px', cursor: idx === 0 ? 'default' : 'pointer' }}
-                                                >
-                                                    <ChevronUp size={14} />
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    disabled={idx === banners.length - 1}
-                                                    onClick={() => handleMoveBanner(idx, idx + 1)}
-                                                    style={{ border: '1px solid #cbd5e1', background: idx === banners.length - 1 ? '#f1f5f9' : 'white', borderRadius: '6px', padding: '4px 8px', cursor: idx === banners.length - 1 ? 'default' : 'pointer' }}
-                                                >
-                                                    <ChevronDown size={14} />
-                                                </button>
-                                            </div>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => handleRemoveBanner(idx)}
-                                                style={{ border: 'none', background: '#fee2e2', color: '#ef4444', padding: '6px 10px', borderRadius: '8px', cursor: 'pointer', fontWeight: 800, fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '4px' }}
-                                            >
-                                                <Trash2 size={14} /> Delete
-                                            </button>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-
                         {/* Save Button */}
                         <button
                             type="submit"
@@ -2371,7 +2157,7 @@ const AdminDashboard = () => {
                                 boxShadow: '0 4px 15px rgba(185,28,28,0.25)'
                             }}
                         >
-                            <Save size={18} /> Save All Store & Slideshow Settings
+                            <Save size={18} /> Save Store Settings
                         </button>
                     </form>
                 </div>
