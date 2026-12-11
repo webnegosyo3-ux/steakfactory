@@ -43,7 +43,7 @@ const Login = () => {
     };
 
     return (
-        <div style={{
+        <div className="sf-login-grid" style={{
             minHeight: '100vh',
             display: 'grid',
             gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)',
@@ -81,7 +81,7 @@ const Login = () => {
                         <img
                             src="/logo.png"
                             alt="Steak Factory"
-                            style={{ height: 110, display: 'block', borderRadius: '50%', border: '3px solid #F59E0B' }}
+                            style={{ height: 110, display: 'block', borderRadius: '16px', border: '3px solid #F59E0B' }}
                             onError={e => { e.target.src = '/logo.jpg'; }}
                         />
                     </div>

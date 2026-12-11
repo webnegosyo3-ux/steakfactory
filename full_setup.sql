@@ -144,7 +144,7 @@ CREATE POLICY "public visit read" ON store_visits FOR SELECT TO anon USING (true
 DO $$
 DECLARE t text;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['menu_items','categories','store_settings','payment_settings','delivery_locations','order_types']
+    FOREACH t IN ARRAY ARRAY['menu_items','categories','store_settings','payment_settings','delivery_locations','order_types','orders']
     LOOP
         IF NOT EXISTS (SELECT 1 FROM pg_publication_tables
                        WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = t) THEN

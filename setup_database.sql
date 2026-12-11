@@ -206,6 +206,7 @@ ALTER PUBLICATION supabase_realtime ADD TABLE store_settings;
 ALTER PUBLICATION supabase_realtime ADD TABLE payment_settings;
 ALTER PUBLICATION supabase_realtime ADD TABLE delivery_locations;
 ALTER PUBLICATION supabase_realtime ADD TABLE order_types;
+ALTER PUBLICATION supabase_realtime ADD TABLE orders;
 
 -- ============================================================
 -- Row-Level Security (allow public read, authenticated write)

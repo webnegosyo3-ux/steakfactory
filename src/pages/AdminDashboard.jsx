@@ -11,7 +11,6 @@ import {
     Trash2,
     Edit2,
     Package,
-    Tag,
     Settings,
     Image as ImageIcon,
     X,
@@ -29,6 +28,7 @@ import {
     Truck,
     Check,
     AlertTriangle,
+    Bell,
     Minus,
     ExternalLink,
     BarChart2,
@@ -40,13 +40,70 @@ import {
 } from 'lucide-react';
 import { categories as initialCategories, menuItems as initialItems } from '../data/MenuData';
 
+/* ── New-order ringtone (synthesized with the Web Audio API, no asset file) ── */
+let orderAudioCtx = null;
+const getAudioContext = () => {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!orderAudioCtx) orderAudioCtx = new Ctx();
+    return orderAudioCtx;
+};
+
+const playOrderRingtone = () => {
+    try {
+        const ctx = getAudioContext();
+        if (!ctx) return;
+        if (ctx.state === 'suspended') ctx.resume();
+        const now = ctx.currentTime;
+        // "Ding-dong" chime played twice.
+        const notes = [
+            { t: 0.0, freq: 880 },
+            { t: 0.28, freq: 660 },
+            { t: 0.72, freq: 880 },
+            { t: 1.0, freq: 660 },
+        ];
+        notes.forEach(({ t, freq }) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = freq;
+            gain.gain.setValueAtTime(0.0001, now + t);
+            gain.gain.linearRampToValueAtTime(0.7, now + t + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + t + 0.32);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + t);
+            osc.stop(now + t + 0.34);
+        });
+    } catch (err) {
+        console.error('Ringtone playback failed:', err);
+    }
+};
+
+/* ── Steak Factory store details (used when the DB row is missing/blank) ── */
+const STEAK_FACTORY_DEFAULTS = {
+    manual_status: 'auto',
+    open_time: '08:00',
+    close_time: '19:00',
+    store_name: 'Steak Factory',
+    address: 'Caltex Road, Banaba South, Batangas City',
+    contact: '09947246294 / 09949314800',
+    logo_url: '/logo.png',
+    banner_images: []
+};
+
+/* ── A product's "category" is just its order type ──
+   These two fixed rows live in the categories table so `category_id` keeps working. */
+const RETAIL_CATEGORY_NAME = 'Order Retail';
+const WHOLESALE_CATEGORY_NAME = 'Order Wholesale';
+
 const AdminDashboard = () => {
     const navigate = useNavigate();
     const [activeTab, setActiveTab] = useState('orders'); // categories, orders, orderTypes, payment, settings
     
     // Safe tab switching with validation
     const switchTab = (tabName) => {
-        const validTabs = ['menu', 'categories', 'orders', 'orderTypes', 'payment', 'settings', 'analytics'];
+        const validTabs = ['menu', 'orders', 'orderTypes', 'payment', 'settings', 'analytics'];
         if (validTabs.includes(tabName)) {
             setActiveTab(tabName);
             console.log(`Switched to tab: ${tabName}`);
@@ -60,12 +117,18 @@ const AdminDashboard = () => {
     // --- STATE MANAGEMENT ---
     const isUUID = (str) => Boolean(str && typeof str === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str));
 
+    // Units are stored inconsistently (e.g. "/kg" vs "kg"). Always render with a single leading slash.
+    const formatUnit = (unit) => {
+        const u = String(unit || 'kg').trim();
+        return u.startsWith('/') ? u : `/${u}`;
+    };
+
     // Explains why a menu change didn't reach the database (and so won't show on the website).
     // An update blocked by row-level security matches zero rows, which .single() reports as PGRST116.
     const describeSaveError = (err) => {
         if (err?.code === 'PGRST116' || err?.code === '42501' || /row-level security|permission denied/i.test(err?.message || '')) {
             return localStorage.getItem('admin_test_user') === 'true'
-                ? 'the database refused the change. You are logged in with the offline test account â€” log out and sign in with your real Supabase admin account.'
+                ? 'the database refused the change. You are logged in with the offline test account - log out and sign in with your real Supabase admin account.'
                 : 'the database refused the change (check the Supabase row-level security policies).';
         }
         return err?.message || 'database connection issue';
@@ -104,12 +167,14 @@ const AdminDashboard = () => {
         return saved ? JSON.parse(saved) : [];
     });
 
+    // Order ids already loaded/notified — used to ring only for genuinely new orders.
+    const seenOrderIdsRef = React.useRef(null);
+
     const [_orderTypes, setOrderTypes] = useState(() => {
         const saved = localStorage.getItem('orderTypes');
         return saved ? JSON.parse(saved) : [
             { id: 'pickup', name: 'Pickup' },
-            { id: 'delivery', name: 'Delivery' },
-            { id: 'lalamove-delivery', name: 'Lalamove Delivery' }
+            { id: 'delivery', name: 'Delivery' }
         ];
     });
 
@@ -136,9 +201,26 @@ const AdminDashboard = () => {
     const [deliveryLocations, setDeliveryLocations] = useState(() => {
         const saved = localStorage.getItem('deliveryLocations');
         if (saved) {
-            try { return JSON.parse(saved); } catch { /* ignore parse error */ }
+            try {
+                const list = JSON.parse(saved);
+                return Array.isArray(list) ? list.filter(l => l.id !== '__free_shipping__') : DEFAULT_DELIVERY_LOCATIONS;
+            } catch { /* ignore parse error */ }
         }
         return DEFAULT_DELIVERY_LOCATIONS;
+    });
+
+    const DEFAULT_FREE_SHIPPING = {
+        enabled: true,
+        note: 'FREE DELIVERY around Metro Manila',
+        minAmount: 0
+    };
+    const [freeShipping, setFreeShipping] = useState(() => {
+        try {
+            const saved = localStorage.getItem('freeShippingConfig');
+            return saved ? { ...DEFAULT_FREE_SHIPPING, ...JSON.parse(saved) } : DEFAULT_FREE_SHIPPING;
+        } catch {
+            return DEFAULT_FREE_SHIPPING;
+        }
     });
 
     const [paymentSettings, setPaymentSettings] = useState(() => {
@@ -164,24 +246,15 @@ const AdminDashboard = () => {
             }
         }
         return [
-            { id: 'gcash', name: 'GCash', account_number: '09947246294', account_name: 'Chilled and Frozen Hub', qr_url: 'https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=GCash%3A%2009947246294%20(Chilled%20and%20Frozen%20Hub)', is_active: true },
+            { id: 'gcash', name: 'GCash', account_number: '09947246294', account_name: 'Steak Factory', qr_url: 'https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=GCash%3A%2009947246294%20(Steak%20Factory)', is_active: true },
             { id: 'cod', name: 'Cash on Delivery', account_number: 'N/A', account_name: 'Cash Payment', is_active: true },
-            { id: 'maya', name: 'PayMaya', account_number: '09947246294', account_name: 'Chilled and Frozen Hub', qr_url: 'https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=PayMaya%3A%2009947246294%20(Chilled%20and%20Frozen%20Hub)', is_active: true }
+            { id: 'maya', name: 'PayMaya', account_number: '09947246294', account_name: 'Steak Factory', qr_url: 'https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=PayMaya%3A%2009947246294%20(Steak%20Factory)', is_active: true }
         ];
     });
 
     const [storeSettings, setStoreSettings] = useState(() => {
         const saved = localStorage.getItem('storeSettings');
-        return saved ? JSON.parse(saved) : {
-            manual_status: 'auto',
-            open_time: '08:00',
-            close_time: '19:00',
-            store_name: 'Chilled and Frozen Hub',
-            address: 'Caltex Road, Banaba South, Batangas City',
-            contact: '09947246294 / 09949314800',
-            logo_url: '/logo.png',
-            banner_images: []
-        };
+        return saved ? { ...STEAK_FACTORY_DEFAULTS, ...JSON.parse(saved) } : { ...STEAK_FACTORY_DEFAULTS };
     });
 
     // --- FETCH DATA FROM SUPABASE ---
@@ -197,7 +270,7 @@ const AdminDashboard = () => {
                             // Check if any category has a non-UUID ID
                             const hasStringIds = parsed.some(cat => cat.id && !isUUID(cat.id));
                             if (hasStringIds) {
-                                console.log('ðŸ§¹ Found old string-based category IDs, clearing localStorage to reload with UUIDs');
+                                console.log('Found old string-based category IDs, clearing localStorage to reload with UUIDs');
                                 localStorage.removeItem('categories');
                                 localStorage.removeItem('menuItems'); // Also clear menu items as they reference categories
                             }
@@ -208,23 +281,34 @@ const AdminDashboard = () => {
                     }
                 }
 
-                const { data: catData } = await supabase.from('categories').select('*').order('sort_order', { ascending: true });
-                if (catData && catData.length > 0) {
-                    setCategories(catData);
-                    localStorage.setItem('categories', JSON.stringify(catData));
-                } else {
+                let catData = (await supabase.from('categories').select('*').order('sort_order', { ascending: true })).data;
+                if (!catData || catData.length === 0) {
                     // No categories in database, use fallback from MenuData.js with UUIDs
-                    console.log('ðŸ“¦ No categories in database, using MenuData.js fallback with UUIDs');
-                    setCategories(initialCategories);
-                    localStorage.setItem('categories', JSON.stringify(initialCategories));
+                    console.log('No categories in database, using MenuData.js fallback with UUIDs');
+                    catData = initialCategories;
                 }
+
+                // The product editor offers only two order types, so make sure those rows exist.
+                const missingOrderTypes = [
+                    { name: RETAIL_CATEGORY_NAME, sort_order: 1 },
+                    { name: WHOLESALE_CATEGORY_NAME, sort_order: 2 },
+                ].filter(o => !catData.some(c => c.name === o.name));
+                if (missingOrderTypes.length > 0) {
+                    const { data: created, error: createErr } = await supabase
+                        .from('categories').insert(missingOrderTypes).select();
+                    if (createErr) console.warn('Could not create order type categories:', createErr.message);
+                    else catData = [...catData, ...created];
+                }
+
+                setCategories(catData);
+                localStorage.setItem('categories', JSON.stringify(catData));
 
                 const { data: itemData } = await supabase.from('menu_items').select('*').order('sort_order', { ascending: true });
                 if (itemData && itemData.length > 0) {
                     setItems(itemData.map(normalizeItem));
                 } else {
                     // No items in database, use fallback from MenuData.js with UUID category references
-                    console.log('ðŸ“¦ No menu items in database, using MenuData.js fallback with UUID category references');
+                    console.log('No menu items in database, using MenuData.js fallback with UUID category references');
                     setItems(initialItems.map(normalizeItem));
                     safeSetCache('menuItems', initialItems.map(normalizeItem));
                 }
@@ -247,8 +331,20 @@ const AdminDashboard = () => {
 
                 const { data: locData } = await supabase.from('delivery_locations').select('*');
                 if (locData && locData.length > 0) {
-                    setDeliveryLocations(locData);
-                    localStorage.setItem('deliveryLocations', JSON.stringify(locData));
+                    const freeRow = locData.find(l => l.id === '__free_shipping__');
+                    if (freeRow) {
+                        try {
+                            const parsed = JSON.parse(freeRow.name);
+                            const cfg = { ...DEFAULT_FREE_SHIPPING, ...parsed, minAmount: Number(freeRow.charge ?? parsed.minAmount ?? 0) };
+                            setFreeShipping(cfg);
+                            localStorage.setItem('freeShippingConfig', JSON.stringify(cfg));
+                        } catch { /* ignore malformed config */ }
+                    }
+                    const regularLocs = locData.filter(l => l.id !== '__free_shipping__');
+                    if (regularLocs.length > 0) {
+                        setDeliveryLocations(regularLocs);
+                        localStorage.setItem('deliveryLocations', JSON.stringify(regularLocs));
+                    }
                 }
 
                 const { data: typeData } = await supabase.from('order_types').select('*');
@@ -258,13 +354,20 @@ const AdminDashboard = () => {
                 }
 
                 const { data: storeData } = await supabase.from('store_settings').select('*').order('updated_at', { ascending: false }).limit(1).maybeSingle();
-                if (storeData) setStoreSettings(storeData);
+                if (storeData) setStoreSettings(prev => {
+                    const merged = { ...prev, ...storeData };
+                    // Blank/missing columns keep the Steak Factory defaults instead of showing empty fields.
+                    Object.keys(prev).forEach(k => { if (merged[k] === '' || merged[k] == null) merged[k] = prev[k]; });
+                    return merged;
+                });
 
                 const { data: orderData } = await supabase.from('orders').select('*').order('timestamp', { ascending: false });
                 if (orderData && orderData.length > 0) {
                     setOrders(orderData);
                     localStorage.setItem('orders', JSON.stringify(orderData));
                 }
+                // Baseline for the new-order alert: everything currently loaded is already "seen".
+                seenOrderIdsRef.current = new Set((orderData || []).map(o => o.id));
             } catch (err) {
                 console.error('Error fetching admin data:', err);
             }
@@ -276,6 +379,75 @@ const AdminDashboard = () => {
         setMessage(msg);
         setTimeout(() => setMessage(''), 3500);
     };
+
+    // New-order alarm: rings repeatedly (every 3.5s) until the admin stops it.
+    const ringtoneTimerRef = React.useRef(null);
+    const [orderAlarm, setOrderAlarm] = useState(false);
+    const stopOrderAlarm = () => {
+        if (ringtoneTimerRef.current) {
+            clearInterval(ringtoneTimerRef.current);
+            ringtoneTimerRef.current = null;
+        }
+        setOrderAlarm(false);
+    };
+    const startOrderAlarm = () => {
+        playOrderRingtone();
+        setOrderAlarm(true);
+        if (ringtoneTimerRef.current) clearInterval(ringtoneTimerRef.current);
+        ringtoneTimerRef.current = setInterval(playOrderRingtone, 3500);
+    };
+
+    // Ring the bell and surface a banner whenever a new order comes in.
+    // Realtime push is primary; a light poll covers setups where the "orders"
+    // table isn't in the supabase_realtime publication yet.
+    useEffect(() => {
+        const processIncoming = (rows) => {
+            const seen = seenOrderIdsRef.current;
+            if (!seen) return; // wait for the initial load to establish the baseline
+            const fresh = (rows || []).filter(r => r && r.id && !seen.has(r.id));
+            if (fresh.length === 0) return;
+            fresh.forEach(r => seen.add(r.id));
+            startOrderAlarm();
+            showMessage(fresh.length === 1 ? 'New order received!' : `${fresh.length} new orders received!`);
+            setOrders(prev => {
+                const merged = [...fresh, ...prev.filter(p => !fresh.some(f => f.id === p.id))];
+                localStorage.setItem('orders', JSON.stringify(merged));
+                return merged;
+            });
+            // Let the Analytics tab refresh its numbers without a manual tab switch.
+            window.dispatchEvent(new Event('orders_updated'));
+        };
+
+        // Browsers block audio until the user interacts with the page — unlock on first gesture.
+        const unlockAudio = () => {
+            try {
+                const ctx = getAudioContext();
+                if (ctx && ctx.state === 'suspended') ctx.resume();
+            } catch { /* ignore */ }
+            window.removeEventListener('pointerdown', unlockAudio);
+            window.removeEventListener('keydown', unlockAudio);
+        };
+        window.addEventListener('pointerdown', unlockAudio);
+        window.addEventListener('keydown', unlockAudio);
+
+        const channel = supabase
+            .channel('admin-orders')
+            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, (payload) => processIncoming([payload.new]))
+            .subscribe();
+
+        const pollTimer = setInterval(async () => {
+            const { data } = await supabase.from('orders').select('*').order('timestamp', { ascending: false }).limit(10);
+            processIncoming(data);
+        }, 20000);
+
+        return () => {
+            clearInterval(pollTimer);
+            if (ringtoneTimerRef.current) clearInterval(ringtoneTimerRef.current);
+            supabase.removeChannel(channel);
+            window.removeEventListener('pointerdown', unlockAudio);
+            window.removeEventListener('keydown', unlockAudio);
+        };
+    }, []);
 
     // Writes to the single most recent store_settings row (reads pick the newest by updated_at),
     // inserting only when the table is empty. Throws on failure so callers can report it.
@@ -383,7 +555,9 @@ const AdminDashboard = () => {
     const MenuManager = () => {
         const [editingItem, setEditingItem] = useState(null);
         const [searchTerm, setSearchTerm] = useState('');
-        const [filterCategory, setFilterCategory] = useState('all');
+        const [filterOrderType, setFilterOrderType] = useState('all');
+        const retailCategoryId = categories.find(c => c.name === RETAIL_CATEGORY_NAME)?.id || '';
+        const wholesaleCategoryId = categories.find(c => c.name === WHOLESALE_CATEGORY_NAME)?.id || '';
         const [tempVariations, setTempVariations] = useState([]);
         const [tempFlavors, setTempFlavors] = useState([]);
         const [tempAddons, setTempAddons] = useState([]);
@@ -405,51 +579,50 @@ const AdminDashboard = () => {
             
             // Validation
             const name = formData.get('name')?.trim();
-            const categoryId = formData.get('categoryId');
+            const orderTypeId = formData.get('orderTypeId');
             const price = Number(formData.get('price'));
             const promoPrice = formData.get('promoPrice') ? Number(formData.get('promoPrice')) : null;
             
             if (!name || name.length === 0) {
-                showMessage('âŒ Product name is required');
+                showMessage('Product name is required');
                 return;
             }
             
             if (name.length < 3) {
-                showMessage('âŒ Product name must be at least 3 characters');
+                showMessage('Product name must be at least 3 characters');
                 return;
             }
             
-            if (!categoryId) {
-                showMessage('âŒ Please select a category');
+            if (!orderTypeId) {
+                showMessage('Please select an order type');
                 return;
             }
             
             if (!price || price <= 0) {
-                showMessage('âŒ Price must be a valid positive number');
+                showMessage('Price must be a valid positive number');
                 return;
             }
             
             if (price > 1000000) {
-                showMessage('âŒ Price seems too high. Please verify.');
+                showMessage('Price seems too high. Please verify.');
                 return;
             }
             
             if (promoPrice !== null && promoPrice <= 0) {
-                showMessage('âŒ Promo price must be a positive number');
+                showMessage('Promo price must be a positive number');
                 return;
             }
             
             if (promoPrice !== null && promoPrice >= price) {
-                showMessage('âŒ Promo price must be less than regular price');
+                showMessage('Promo price must be less than regular price');
                 return;
             }
             
             const itemData = {
                 name,
-                description: formData.get('description'),
                 price,
                 promo_price: promoPrice,
-                category_id: categoryId,
+                category_id: orderTypeId,
                 image: editingItem.image || 'https://images.unsplash.com/photo-1559339352-11d035aa65de?auto=format&fit=crop&w=500&q=80',
                 variations: tempVariations,
                 flavors: tempFlavors,
@@ -467,7 +640,7 @@ const AdminDashboard = () => {
             let finalItem;
             if (editingItem.id === 'new') {
                 if (!itemData.category_id) {
-                    showMessage('âŒ Please select a category first.');
+                    showMessage('Please select an order type first.');
                     return;
                 }
                 // A change that isn't in the database never reaches the website menu,
@@ -476,10 +649,10 @@ const AdminDashboard = () => {
                     const { data, error } = await supabase.from('menu_items').insert([itemData]).select().single();
                     if (error) throw error;
                     finalItem = data;
-                    showMessage('âœ… Product created successfully!');
+                    showMessage('Product created successfully!');
                 } catch (err) {
                     console.error('Supabase product insert error:', err);
-                    showMessage(`âŒ Product NOT saved to the website: ${describeSaveError(err)}`);
+                    showMessage(`Product NOT saved to the website: ${describeSaveError(err)}`);
                     return;
                 }
                 const updated = [...items, finalItem];
@@ -495,10 +668,10 @@ const AdminDashboard = () => {
                     }
                     if (res.error) throw res.error;
                     finalItem = res.data;
-                    showMessage('âœ… Product updated successfully!');
+                    showMessage('Product updated successfully!');
                 } catch (err) {
                     console.error('Supabase product update error:', err);
-                    showMessage(`âŒ Changes NOT saved to the website: ${describeSaveError(err)}`);
+                    showMessage(`Changes NOT saved to the website: ${describeSaveError(err)}`);
                     return;
                 }
                 const updated = items.map(i => i.id === editingItem.id || i.name === editingItem.name ? { ...i, ...finalItem } : i);
@@ -519,10 +692,10 @@ const AdminDashboard = () => {
                     if (error) throw error;
                     // A delete blocked by row-level security returns no error, just zero rows.
                     if (!data || data.length === 0) throw new Error('the database did not delete the product (not signed in as a real admin account?)');
-                    showMessage('âœ“ Product deleted successfully!');
+                    showMessage('Product deleted successfully!');
                 } catch (err) {
                     console.error('Delete error:', err);
-                    showMessage(`âŒ Product NOT deleted from the website: ${describeSaveError(err)}`);
+                    showMessage(`Product NOT deleted from the website: ${describeSaveError(err)}`);
                     return;
                 }
 
@@ -538,7 +711,7 @@ const AdminDashboard = () => {
         };
 
         const deleteAllItems = async () => {
-            if (!window.confirm(`âš ï¸ Are you sure you want to DELETE ALL ${items.length} products? This action cannot be undone!`)) return;
+            if (!window.confirm(`Are you sure you want to DELETE ALL ${items.length} products? This action cannot be undone!`)) return;
             
             try {
                 // Delete from Supabase
@@ -547,10 +720,10 @@ const AdminDashboard = () => {
                 if (items.length > 0 && (!result.data || result.data.length === 0)) {
                     throw new Error('the database did not delete any products (not signed in as a real admin account?)');
                 }
-                showMessage('âœ“ All products deleted successfully!');
+                showMessage('All products deleted successfully!');
             } catch (err) {
                 console.error('Error deleting all items:', err);
-                showMessage(`âŒ Products NOT deleted from the website: ${describeSaveError(err)}`);
+                showMessage(`Products NOT deleted from the website: ${describeSaveError(err)}`);
                 return;
             }
             
@@ -565,8 +738,8 @@ const AdminDashboard = () => {
 
         const filteredItems = items.filter(item => {
             const matchesSearch = (item.name || '').toLowerCase().includes(searchTerm.toLowerCase());
-            const matchesCategory = filterCategory === 'all' || item.category_id === filterCategory;
-            return matchesSearch && matchesCategory;
+            const matchesOrderType = filterOrderType === 'all' || item.category_id === filterOrderType;
+            return matchesSearch && matchesOrderType;
         });
 
         if (!editingItem) return (
@@ -574,7 +747,7 @@ const AdminDashboard = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
                     <div>
                         <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}> Product Catalog & Menu Editor</h2>
-                        <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#64748b' }}>Create, update pricing, descriptions, images, and category assignments.</p>
+                        <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#64748b' }}>Create, update pricing, images, and order type.</p>
                     </div>
 
                     <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -586,14 +759,15 @@ const AdminDashboard = () => {
                             style={{ ...inputStyle, width: '220px', padding: '8px 14px', fontSize: '0.85rem' }}
                         />
                         <select
-                            value={filterCategory}
-                            onChange={(e) => setFilterCategory(e.target.value)}
+                            value={filterOrderType}
+                            onChange={(e) => setFilterOrderType(e.target.value)}
                             style={{ ...inputStyle, width: '180px', padding: '8px 14px', fontSize: '0.85rem' }}
                         >
-                            <option value="all">All Categories</option>
-                            {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                            <option value="all">All Order Types</option>
+                            <option value={retailCategoryId}>Order Retail</option>
+                            <option value={wholesaleCategoryId}>Order Wholesale</option>
                         </select>
-                        <button onClick={() => setEditingItem({ id: 'new', category_id: categories[0]?.id, stock: 20, low_stock_threshold: 5, unit: 'kg' })} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 18px', borderRadius: '12px', background: 'linear-gradient(135deg,#DC2626 0%,#B91C1C 100%)', color: 'white', border: 'none', fontWeight: 800, cursor: 'pointer' }}>
+                        <button onClick={() => setEditingItem({ id: 'new', category_id: wholesaleCategoryId, stock: 20, low_stock_threshold: 5, unit: 'kg' })} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 18px', borderRadius: '12px', background: 'linear-gradient(135deg,#DC2626 0%,#B91C1C 100%)', color: 'white', border: 'none', fontWeight: 800, cursor: 'pointer' }}>
                             <Plus size={18} /> Add New Product
                         </button>
                         <button 
@@ -610,18 +784,17 @@ const AdminDashboard = () => {
                     <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: '0 8px' }}>
                         <thead>
                             <tr style={{ textAlign: 'left', color: '#64748b', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                                <th style={{ padding: '12px' }}>Product</th>
-                                <th style={{ padding: '12px' }}>Category</th>
-                                <th style={{ padding: '12px' }}>Price / Unit</th>
-                                <th style={{ padding: '12px' }}>Stock & Boxes</th>
-                                <th style={{ padding: '12px' }}>Variations & Add-ons</th>
-                                <th style={{ padding: '12px' }}>Min Order Tag</th>
-                                <th style={{ padding: '12px', textAlign: 'right' }}>Actions</th>
+                                <th style={{ padding: '12px', whiteSpace: 'nowrap' }}>Product</th>
+                                <th style={{ padding: '12px', whiteSpace: 'nowrap' }}>Order Type</th>
+                                <th style={{ padding: '12px', whiteSpace: 'nowrap' }}>Price / Unit</th>
+                                <th style={{ padding: '12px', whiteSpace: 'nowrap' }}>Variations & Add-ons</th>
+                                <th style={{ padding: '12px', whiteSpace: 'nowrap' }}>Min Order Tag</th>
+                                <th style={{ padding: '12px', textAlign: 'right', whiteSpace: 'nowrap' }}>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             {filteredItems.length === 0 ? (
-                                <tr><td colSpan="7" style={{ textAlign: 'center', padding: '40px', color: '#94a3b8' }}>No products found in catalog.</td></tr>
+                                <tr><td colSpan="6" style={{ textAlign: 'center', padding: '40px', color: '#94a3b8' }}>No products found in catalog.</td></tr>
                             ) : filteredItems.map(item => (
                                 <tr key={item.id} style={{ background: '#f8fafc' }}>
                                     <td style={{ padding: '12px 15px', borderTopLeftRadius: '12px', borderBottomLeftRadius: '12px' }}>
@@ -629,44 +802,23 @@ const AdminDashboard = () => {
                                             <img src={item.image} style={{ width: '45px', height: '45px', borderRadius: '10px', objectFit: 'cover' }} alt="" onError={(e) => { e.currentTarget.src = 'https://images.unsplash.com/photo-1559339352-11d035aa65de?auto=format&fit=crop&w=500&q=80'; }} />
                                             <div>
                                                 <div style={{ fontWeight: 800, fontSize: '0.92rem', color: '#0f172a' }}>{item.name}</div>
-                                                <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{item.description || 'No description'}</div>
                                             </div>
                                         </div>
                                     </td>
                                     <td style={{ padding: '12px' }}>
                                         <span style={{ padding: '4px 10px', background: '#e2e8f0', borderRadius: '16px', fontSize: '0.78rem', fontWeight: 600, color: '#334155' }}>
-                                            {categories.find(c => c.id === item.category_id)?.name || 'Uncategorized'}
+                                            {item.category_id === retailCategoryId ? 'Order Retail' : 'Order Wholesale'}
                                         </span>
                                     </td>
                                     <td style={{ padding: '12px' }}>
                                         {item.promo_price ? (
-                                            <div>
+                                            <div style={{ whiteSpace: 'nowrap' }}>
                                                 <span style={{ textDecoration: 'line-through', color: '#94a3b8', fontSize: '0.75rem', marginRight: '4px' }}>{item.price}</span>
-                                                <span style={{ color: '#dc2626', fontWeight: 800, fontSize: '0.92rem' }}>{item.promo_price} /{item.unit || 'kg'}</span>
+                                                <span style={{ color: '#dc2626', fontWeight: 800, fontSize: '0.92rem' }}>{item.promo_price} {formatUnit(item.unit)}</span>
                                             </div>
                                         ) : (
-                                            <span style={{ fontWeight: 800, fontSize: '0.92rem', color: '#0f172a' }}>{item.price} /{item.unit || 'kg'}</span>
+                                            <span style={{ fontWeight: 800, fontSize: '0.92rem', color: '#0f172a', whiteSpace: 'nowrap' }}>{item.price} {formatUnit(item.unit)}</span>
                                         )}
-                                    </td>
-                                    <td style={{ padding: '12px' }}>
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                                            <span style={{ fontWeight: 800, fontSize: '0.82rem', color: item.out_of_stock || (item.stock || 0) <= 0 ? '#dc2626' : '#B91C1C' }}>
-                                                {item.out_of_stock || (item.stock || 0) <= 0 ? 'Out of Stock' : `Stock: ${item.stock} ${item.unit || 'kg'}`}
-                                            </span>
-                                            {(() => {
-                                                const boxes = getItemBoxes(item).filter(b => !b.disabled && !b.ordered);
-                                                if (boxes.length === 0) return null;
-                                                return (
-                                                    <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: '2px' }}>
-                                                        {boxes.map((b, idx) => (
-                                                            <span key={b.id || idx} style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', padding: '1px 6px', borderRadius: '6px', fontSize: '0.68rem', fontWeight: 700 }}>
-                                                                ðŸ“¦ {b.name}: {b.weight} kg
-                                                            </span>
-                                                        ))}
-                                                    </div>
-                                                );
-                                            })()}
-                                        </div>
                                     </td>
                                     <td style={{ padding: '12px' }}>
                                         <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
@@ -694,7 +846,7 @@ const AdminDashboard = () => {
                                     </td>
                                     <td style={{ padding: '12px' }}>
                                         {item.min_order_note ? (
-                                            <span style={{ background: '#dbeafe', color: '#1e40af', padding: '3px 8px', borderRadius: '12px', fontSize: '0.72rem', fontWeight: 800 }}>
+                                            <span style={{ background: '#dbeafe', color: '#1e40af', padding: '3px 8px', borderRadius: '12px', fontSize: '0.72rem', fontWeight: 800, whiteSpace: 'nowrap' }}>
                                                 {item.min_order_note}
                                             </span>
                                         ) : <span style={{ color: '#94a3b8', fontSize: '0.75rem' }}>-</span>}
@@ -721,7 +873,7 @@ const AdminDashboard = () => {
         return (
             <div style={{ background: 'white', padding: '30px', borderRadius: '20px', border: '1px solid #e2e8f0', boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', borderBottom: '1px solid #e2e8f0', paddingBottom: '16px' }}>
-                    <h3 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 900, color: '#1C0505' }}>{editingItem.id === 'new' ? 'ðŸ¥© Create New Product' : `âœï¸ Edit Product: ${editingItem.name}`}</h3>
+                    <h3 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 900, color: '#1C0505' }}>{editingItem.id === 'new' ? 'Create New Product' : `Edit Product: ${editingItem.name}`}</h3>
                     <button onClick={() => setEditingItem(null)} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#64748b' }}><X size={24} /></button>
                 </div>
                 <form onSubmit={handleSubmit}>
@@ -732,24 +884,25 @@ const AdminDashboard = () => {
                         </div>
 
                         <div>
-                            <label style={{ display: 'block', fontSize: '0.88rem', fontWeight: 700, marginBottom: '6px', color: '#334155' }}>Category</label>
-                            <select name="categoryId" defaultValue={editingItem.category_id} style={inputStyle} required>
-                                {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                            <label style={{ display: 'block', fontSize: '0.88rem', fontWeight: 700, marginBottom: '6px', color: '#334155' }}>Order Type</label>
+                            <select
+                                name="orderTypeId"
+                                defaultValue={editingItem.category_id === retailCategoryId ? retailCategoryId : wholesaleCategoryId}
+                                style={inputStyle}
+                                required
+                            >
+                                <option value={retailCategoryId}>Order Retail</option>
+                                <option value={wholesaleCategoryId}>Order Wholesale</option>
                             </select>
-                        </div>
-
-                        <div>
-                            <label style={{ display: 'block', fontSize: '0.88rem', fontWeight: 700, marginBottom: '6px', color: '#334155' }}>Description</label>
-                            <textarea name="description" defaultValue={editingItem.description} placeholder="Short product description..." style={{ ...inputStyle, minHeight: '80px' }} />
                         </div>
 
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '15px' }}>
                             <div>
-                                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, marginBottom: '6px', color: '#334155' }}>Price (â‚±)</label>
+                                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, marginBottom: '6px', color: '#334155' }}>Price (₱)</label>
                                 <input name="price" type="number" step="0.01" defaultValue={editingItem.price} placeholder="1850" required style={inputStyle} />
                             </div>
                             <div>
-                                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, marginBottom: '6px', color: '#334155' }}>Promo Price (â‚± - Optional)</label>
+                                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, marginBottom: '6px', color: '#334155' }}>Promo Price (₱ - Optional)</label>
                                 <input name="promoPrice" type="number" step="0.01" defaultValue={editingItem.promo_price || ''} placeholder="Discount price" style={inputStyle} />
                             </div>
                         </div>
@@ -856,474 +1009,8 @@ const AdminDashboard = () => {
     };
 
     // 
-    // OTHER EXISTING SUB-COMPONENTS (CATEGORIES, ORDERS, SETTINGS)
+    // OTHER EXISTING SUB-COMPONENTS (ORDERS, SETTINGS)
     // 
-    const CategoryManager = () => {
-        const [editingCat, setEditingCat] = useState(null);
-        const [isLoading, setIsLoading] = useState(false);
-
-        // Check if category name already exists
-        const isDuplicateName = (name, excludeId = null) => {
-            return categories.some(cat => 
-                cat.name.toLowerCase().trim() === name.toLowerCase().trim() && 
-                cat.id !== excludeId
-            );
-        };
-
-        // Count items in category
-        const getCategoryItemCount = (categoryId) => {
-            return items.filter(item => 
-                item.category_id === categoryId || 
-                item.categoryId === categoryId
-            ).length;
-        };
-
-        const handleSaveCat = async (e) => {
-            e.preventDefault();
-            setIsLoading(true);
-            
-            const formData = new FormData(e.target);
-            const name = formData.get('name')?.trim();
-            
-            // Validation
-            if (!name) {
-                showMessage('âŒ Category name cannot be empty!');
-                setIsLoading(false);
-                return;
-            }
-
-            if (name.length < 2) {
-                showMessage('âŒ Category name must be at least 2 characters long!');
-                setIsLoading(false);
-                return;
-            }
-
-            if (isDuplicateName(name, editingCat?.id)) {
-                showMessage('âŒ Category with this name already exists!');
-                setIsLoading(false);
-                return;
-            }
-
-            let savedCat;
-            if (editingCat.id === 'new') {
-                try {
-                    const { data, error } = await supabase
-                        .from('categories')
-                        .insert([{ name, sort_order: categories.length + 1 }])
-                        .select()
-                        .single();
-                    
-                    if (error) throw error;
-                    savedCat = data;
-                    console.log('âœ… Category created successfully:', data);
-                } catch (err) {
-                    console.error('âŒ Supabase category insert error:', err);
-                    showMessage(`âŒ Category NOT saved to the website: ${describeSaveError(err)}`);
-                    setIsLoading(false);
-                    return;
-                }
-                
-                const updated = [...categories, savedCat];
-                setCategories(updated);
-                localStorage.setItem('categories', JSON.stringify(updated));
-                showMessage('âœ… Category created successfully!');
-            } else {
-                try {
-                    let res;
-                    if (isUUID(editingCat.id)) {
-                        res = await supabase
-                            .from('categories')
-                            .update({ name })
-                            .eq('id', editingCat.id)
-                            .select()
-                            .single();
-                    } else {
-                        res = await supabase
-                            .from('categories')
-                            .update({ name })
-                            .eq('name', editingCat.name)
-                            .select()
-                            .single();
-                    }
-                    
-                    if (res.error) throw res.error;
-                    savedCat = res.data;
-                    console.log('âœ… Category updated successfully:', res.data);
-                } catch (err) {
-                    console.error('âŒ Supabase category update error:', err);
-                    showMessage(`âŒ Category NOT saved to the website: ${describeSaveError(err)}`);
-                    setIsLoading(false);
-                    return;
-                }
-                
-                const updated = categories.map(c => 
-                    c.id === editingCat.id || c.name === editingCat.name ? 
-                    { ...c, ...savedCat } : c
-                );
-                setCategories(updated);
-                localStorage.setItem('categories', JSON.stringify(updated));
-                showMessage('âœ… Category updated successfully!');
-            }
-
-            window.dispatchEvent(new Event('store_data_updated'));
-            setEditingCat(null);
-            setIsLoading(false);
-        };
-
-        const deleteCat = async (id) => {
-            console.log('ðŸš€ Delete function called with ID:', id);
-            
-            const target = categories.find(c => c.id === id);
-            console.log('ðŸŽ¯ Target category found:', target);
-            
-            if (!target) {
-                console.error('âŒ Category not found with ID:', id);
-                showMessage('âŒ Category not found!');
-                return;
-            }
-
-            // Check if this is a UUID or string ID from MenuData.js fallback
-            const isValidUUID = isUUID(id);
-            console.log('ðŸ” ID validation - Is UUID:', isValidUUID, 'ID:', id);
-
-            const itemCount = getCategoryItemCount(id);
-            console.log('ðŸ“Š Item count in category:', itemCount);
-            
-            // Enhanced confirmation message for CASCADE delete
-            const confirmMessage = itemCount > 0 
-                ? `âš ï¸ WARNING: This category "${target.name}" contains ${itemCount} product(s).\n\nðŸš¨ IMPORTANT: Deleting this category will PERMANENTLY DELETE all ${itemCount} product(s) inside it due to database constraints.\n\nThis action cannot be undone. Continue?`
-                : `Delete category "${target.name}"?\n\nThis action cannot be undone.`;
-
-            console.log('â“ Showing confirmation dialog');
-            const confirmed = window.confirm(confirmMessage);
-            console.log('âœ… User confirmed:', confirmed);
-            
-            if (!confirmed) {
-                console.log('âŒ User cancelled deletion');
-                return;
-            }
-
-            console.log('â³ Starting delete operation...');
-            setIsLoading(true);
-            
-            try {
-                let deleteResult;
-                
-                // Only try database delete if we have a valid UUID
-                if (isValidUUID) {
-                    console.log('ðŸ—‘ï¸ Attempting database delete with UUID:', id);
-                    
-                    deleteResult = await supabase
-                        .from('categories')
-                        .delete()
-                        .eq('id', id)
-                        .select('id');
-
-                    // A delete blocked by row-level security returns no error, just zero rows.
-                    if (!deleteResult.error && (!deleteResult.data || deleteResult.data.length === 0)) {
-                        showMessage('âŒ Category NOT deleted from the website: the database refused the change (not signed in as a real admin account?)');
-                        setIsLoading(false);
-                        return;
-                    }
-
-                    console.log('ðŸ“ Delete result:', deleteResult);
-                    
-                    if (deleteResult?.error) {
-                        console.error('âŒ Supabase delete error:', deleteResult.error);
-                        
-                        // Check if it's a foreign key constraint error
-                        if (deleteResult.error.message?.includes('foreign key') || deleteResult.error.code === '23503') {
-                            showMessage(`âŒ Cannot delete category: It still contains products. All products in this category will be deleted automatically.`);
-                        } else if (deleteResult.error.code === 'PGRST116') {
-                            console.log('âš ï¸ Category not found in database, cleaning up locally');
-                        } else {
-                            showMessage(`âŒ Error deleting category: ${deleteResult.error.message}`);
-                            setIsLoading(false);
-                            return;
-                        }
-                    } else {
-                        console.log('âœ… Database delete successful');
-                    }
-                } else {
-                    console.log('âš ï¸ Non-UUID category ID detected, this is likely from MenuData.js fallback. Skipping database delete.');
-                    console.log('ðŸ’¡ This category will be removed from local state only.');
-                }
-                
-            } catch (err) {
-                console.error('âŒ Exception during delete:', err);
-                showMessage(`âŒ Error deleting category: ${err.message || 'Unknown error'}`);
-                setIsLoading(false);
-                return;
-            }
-            
-            console.log('ðŸ”„ Updating local state...');
-            
-            // Update local state - remove the deleted category
-            const updated = categories.filter(c => c.id !== id);
-            console.log('ðŸ“ Filtered categories:', updated.length, 'remaining');
-            
-            // Re-order remaining categories
-            const reordered = updated.map((cat, index) => ({
-                ...cat,
-                sort_order: index + 1
-            }));
-            
-            setCategories(reordered);
-            localStorage.setItem('categories', JSON.stringify(reordered));
-            console.log('ðŸ’¾ Local state updated');
-            
-            // Also clean up items from local state if they were cascade deleted
-            const updatedItems = items.filter(item => 
-                item.category_id !== id && 
-                item.categoryId !== id
-            );
-            setItems(updatedItems);
-            safeSetCache('menuItems', updatedItems);
-            console.log('ðŸ§¹ Items cleaned up, removed:', items.length - updatedItems.length, 'items');
-            
-            if (itemCount > 0) {
-                showMessage(`âœ… Category "${target.name}" and ${itemCount} product(s) deleted successfully!`);
-            } else {
-                showMessage(`âœ… Category "${target.name}" deleted successfully!`);
-            }
-            
-            console.log('ðŸŽ‰ Delete operation completed');
-            window.dispatchEvent(new Event('store_data_updated'));
-            setIsLoading(false);
-        };
-
-        const uniqueCategories = [];
-        const seenCatNames = new Set();
-        for (const cat of categories) {
-            const nameKey = (cat.name || cat.id || '').toLowerCase().trim();
-            if (!seenCatNames.has(nameKey)) {
-                seenCatNames.add(nameKey);
-                uniqueCategories.push(cat);
-            }
-        }
-
-        // Sort categories by sort_order
-        uniqueCategories.sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
-
-        return (
-            <div style={{ background: 'white', padding: '28px', borderRadius: '20px', border: '1px solid #e2e8f0', boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-                    <div>
-                        <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
-                            ðŸ·ï¸ Category Management
-                        </h2>
-                        <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#64748b' }}>
-                            Organize your products into categories for better navigation
-                        </p>
-                    </div>
-                    <button 
-                        onClick={() => setEditingCat({ id: 'new', name: '' })} 
-                        disabled={isLoading}
-                        style={{ 
-                            display: 'flex', 
-                            alignItems: 'center', 
-                            gap: '8px', 
-                            padding: '10px 18px', 
-                            borderRadius: '12px', 
-                            background: isLoading ? '#94a3b8' : 'linear-gradient(135deg,#DC2626 0%,#B91C1C 100%)', 
-                            color: 'white', 
-                            border: 'none', 
-                            fontWeight: 800, 
-                            cursor: isLoading ? 'not-allowed' : 'pointer',
-                            opacity: isLoading ? 0.7 : 1
-                        }}
-                    >
-                        <Plus size={18} /> Add Category
-                    </button>
-                </div>
-
-                {editingCat && (
-                    <form onSubmit={handleSaveCat} style={{ display: 'flex', gap: '10px', marginBottom: '20px', background: '#f8fafc', padding: '16px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
-                        <input 
-                            name="name" 
-                            defaultValue={editingCat.name} 
-                            placeholder="Category Name (e.g. High End Beef)" 
-                            required 
-                            disabled={isLoading}
-                            style={{
-                                ...inputStyle,
-                                opacity: isLoading ? 0.7 : 1
-                            }}
-                        />
-                        <button 
-                            type="submit" 
-                            disabled={isLoading}
-                            style={{ 
-                                padding: '10px 20px', 
-                                borderRadius: '10px', 
-                                background: isLoading ? '#94a3b8' : '#B91C1C', 
-                                color: 'white', 
-                                border: 'none', 
-                                fontWeight: 700, 
-                                cursor: isLoading ? 'not-allowed' : 'pointer',
-                                opacity: isLoading ? 0.7 : 1
-                            }}
-                        >
-                            {isLoading ? 'Saving...' : 'Save'}
-                        </button>
-                        <button 
-                            type="button" 
-                            onClick={() => setEditingCat(null)} 
-                            disabled={isLoading}
-                            style={{ 
-                                padding: '10px 15px', 
-                                borderRadius: '10px', 
-                                border: '1px solid #cbd5e1', 
-                                background: 'white', 
-                                cursor: isLoading ? 'not-allowed' : 'pointer',
-                                opacity: isLoading ? 0.7 : 1
-                            }}
-                        >
-                            Cancel
-                        </button>
-                    </form>
-                )}
-
-                {uniqueCategories.length === 0 ? (
-                    <div style={{ 
-                        textAlign: 'center', 
-                        padding: '40px', 
-                        color: '#94a3b8',
-                        background: '#f8fafc',
-                        borderRadius: '12px',
-                        border: '2px dashed #e2e8f0'
-                    }}>
-                        <Tag size={48} style={{ margin: '0 auto 16px', opacity: 0.5 }} />
-                        <h3 style={{ margin: '0 0 8px', fontWeight: 600 }}>No Categories Yet</h3>
-                        <p style={{ margin: 0, fontSize: '0.9rem' }}>Create your first category to organize your products</p>
-                    </div>
-                ) : (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
-                        {uniqueCategories.map((cat, idx) => {
-                            const itemCount = getCategoryItemCount(cat.id);
-                            return (
-                                <div key={cat.id || cat.name || idx} style={{ 
-                                    display: 'flex', 
-                                    justifyContent: 'space-between', 
-                                    alignItems: 'center', 
-                                    padding: '18px 20px', 
-                                    background: '#f8fafc', 
-                                    borderRadius: '14px', 
-                                    border: '1px solid #e2e8f0',
-                                    boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
-                                }}>
-                                    <div style={{ flex: 1 }}>
-                                        <div style={{ 
-                                            fontWeight: 800, 
-                                            fontSize: '1rem', 
-                                            color: '#0f172a',
-                                            marginBottom: '4px'
-                                        }}>
-                                            {cat.name}
-                                        </div>
-                                        <div style={{ 
-                                            fontSize: '0.75rem', 
-                                            color: '#64748b',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '12px'
-                                        }}>
-                                            <span>Order: #{cat.sort_order || idx + 1}</span>
-                                            <span style={{
-                                                background: itemCount > 0 ? 'rgba(185,28,28,0.08)' : '#f1f5f9',
-                                                color: itemCount > 0 ? '#B91C1C' : '#64748b',
-                                                padding: '2px 8px',
-                                                borderRadius: '12px',
-                                                fontSize: '0.7rem',
-                                                fontWeight: 600
-                                            }}>
-                                                {itemCount} item{itemCount !== 1 ? 's' : ''}
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <div style={{ display: 'flex', gap: '6px' }}>
-                                        <button 
-                                            onClick={() => setEditingCat(cat)} 
-                                            disabled={isLoading}
-                                            title="Edit Category"
-                                            style={{ 
-                                                border: 'none', 
-                                                background: '#e2e8f0', 
-                                                padding: '8px 10px', 
-                                                borderRadius: '8px', 
-                                                cursor: isLoading ? 'not-allowed' : 'pointer',
-                                                opacity: isLoading ? 0.5 : 1,
-                                                transition: 'all 0.2s'
-                                            }}
-                                        >
-                                            <Edit2 size={16} color="#0f172a" />
-                                        </button>
-                                        <button 
-                                            onClick={() => {
-                                                console.log('ðŸ–±ï¸ Delete button clicked for category:', cat);
-                                                console.log('ðŸ†” Category ID:', cat.id, 'Type:', typeof cat.id);
-                                                console.log('ðŸ“ Category Name:', cat.name);
-                                                deleteCat(cat.id);
-                                            }} 
-                                            disabled={isLoading}
-                                            title={`Delete Category (${itemCount} items)`}
-                                            style={{ 
-                                                border: 'none', 
-                                                background: '#fee2e2', 
-                                                padding: '8px 10px', 
-                                                borderRadius: '8px', 
-                                                cursor: isLoading ? 'not-allowed' : 'pointer',
-                                                opacity: isLoading ? 0.5 : 1,
-                                                transition: 'all 0.2s'
-                                            }}
-                                        >
-                                            <Trash2 size={16} color="#ef4444" />
-                                        </button>
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                )}
-
-                {isLoading && (
-                    <div style={{
-                        position: 'fixed',
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        background: 'rgba(0,0,0,0.3)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        zIndex: 9999
-                    }}>
-                        <div style={{
-                            background: 'white',
-                            padding: '20px 30px',
-                            borderRadius: '12px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '12px',
-                            boxShadow: '0 8px 30px rgba(0,0,0,0.2)'
-                        }}>
-                            <div style={{
-                                width: '20px',
-                                height: '20px',
-                                border: '2px solid #e2e8f0',
-                                borderTop: '2px solid var(--primary)',
-                                borderRadius: '50%',
-                                animation: 'spin 1s linear infinite'
-                            }} />
-                            <span style={{ fontWeight: 600 }}>Processing...</span>
-                        </div>
-                    </div>
-                )}
-            </div>
-        );
-    };
-
     const OrderHistory = () => {
         const updateOrderStatus = async (orderId, status) => {
             const { error } = await supabase.from('orders').update({ status }).eq('id', orderId);
@@ -1385,7 +1072,8 @@ const AdminDashboard = () => {
         };
 
         return (
-            <div style={{ background: 'white', padding: '28px', borderRadius: '20px', border: '1px solid #e2e8f0', boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                <div style={{ background: 'white', padding: '28px', borderRadius: '20px', border: '1px solid #e2e8f0', boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '12px' }}>
                     <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}> Customer Orders History</h2>
                     <button
@@ -1438,6 +1126,7 @@ const AdminDashboard = () => {
                         ))}
                     </div>
                 )}
+                </div>
             </div>
         );
     };
@@ -1447,6 +1136,40 @@ const AdminDashboard = () => {
         const [editingLoc, setEditingLoc] = useState(null);
         const [locForm, setLocForm] = useState({ id: '', name: '', charge: 35 });
         const [searchLoc, setSearchLoc] = useState('');
+
+        // Free shipping delivery settings (moved here from Orders History)
+        const [fsEnabled, setFsEnabled] = useState(freeShipping.enabled);
+        const [fsNote, setFsNote] = useState(freeShipping.note);
+        const [fsMinAmount, setFsMinAmount] = useState(String(freeShipping.minAmount ?? 0));
+        const [savingFs, setSavingFs] = useState(false);
+
+        const handleSaveFreeShipping = async (e) => {
+            e.preventDefault();
+            setSavingFs(true);
+            const minAmt = Math.max(0, Number(fsMinAmount) || 0);
+            const updated = {
+                enabled: Boolean(fsEnabled),
+                note: fsNote.trim() || 'FREE DELIVERY around Metro Manila',
+                minAmount: minAmt
+            };
+            try {
+                const { error } = await supabase
+                    .from('delivery_locations')
+                    .upsert([{
+                        id: '__free_shipping__',
+                        name: JSON.stringify(updated),
+                        charge: Math.round(minAmt)
+                    }], { onConflict: 'id' });
+                if (error) throw error;
+                setFreeShipping(updated);
+                localStorage.setItem('freeShippingConfig', JSON.stringify(updated));
+                showMessage('Free shipping delivery settings saved!');
+            } catch (err) {
+                showMessage(`Could not save free shipping settings: ${err.message}`);
+            } finally {
+                setSavingFs(false);
+            }
+        };
 
         const handleSaveLocation = async (e) => {
             e.preventDefault();
@@ -1525,15 +1248,95 @@ const AdminDashboard = () => {
                                 <span style={{ fontSize: '0.78rem', color: '#B91C1C', fontWeight: 700 }}> Active ({deliveryLocations.length} Barangay Rates)</span>
                             </div>
                         </div>
-                        <div style={{ padding: '18px', background: '#fffbeb', borderRadius: '16px', border: '1.5px solid #fef3c7', display: 'flex', alignItems: 'center', gap: '14px' }}>
-                            <div style={{ background: '#d97706', color: 'white', borderRadius: '50%', padding: '10px', display: 'flex' }}><Truck size={22} /></div>
-                            <div>
-                                <h4 style={{ margin: '0 0 2px', fontSize: '1.05rem', color: '#92400e', fontWeight: 900 }}>Lalamove Delivery</h4>
-                                <span style={{ fontSize: '0.78rem', color: '#b45309', fontWeight: 700 }}> Active (Customer/Store Rider Booking)</span>
-                            </div>
-                        </div>
                     </div>
                 </div>
+
+                {/* Free Shipping Delivery Settings */}
+                <form
+                    onSubmit={handleSaveFreeShipping}
+                    style={{
+                        background: 'white',
+                        padding: '22px 26px',
+                        borderRadius: '20px',
+                        border: '1px solid #e2e8f0',
+                        boxShadow: '0 4px 20px rgba(0,0,0,0.03)'
+                    }}
+                >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '12px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <Truck size={20} color="#B91C1C" />
+                            <div>
+                                <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
+                                    Free Shipping Delivery
+                                </h3>
+                                <p style={{ margin: 0, fontSize: '0.8rem', color: '#64748b' }}>
+                                    Edit free delivery availability, label, and minimum order amount shown to customers.
+                                </p>
+                            </div>
+                        </div>
+
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '0.88rem', color: fsEnabled ? '#059669' : '#64748b' }}>
+                            <input
+                                type="checkbox"
+                                checked={fsEnabled}
+                                onChange={(e) => setFsEnabled(e.target.checked)}
+                                style={{ width: '17px', height: '17px', accentColor: '#B91C1C' }}
+                            />
+                            {fsEnabled ? 'Enabled' : 'Disabled'}
+                        </label>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', alignItems: 'end' }}>
+                        <div>
+                            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px', color: '#334155' }}>
+                                Free Shipping Note / Area
+                            </label>
+                            <input
+                                type="text"
+                                value={fsNote}
+                                onChange={(e) => setFsNote(e.target.value)}
+                                placeholder="e.g. FREE DELIVERY around Metro Manila"
+                                disabled={!fsEnabled}
+                                style={{ ...inputStyle, opacity: fsEnabled ? 1 : 0.6 }}
+                            />
+                        </div>
+                        <div>
+                            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px', color: '#334155' }}>
+                                Minimum Order Amount (₱, 0 = no minimum)
+                            </label>
+                            <input
+                                type="number"
+                                min="0"
+                                step="1"
+                                value={fsMinAmount}
+                                onChange={(e) => setFsMinAmount(e.target.value)}
+                                disabled={!fsEnabled}
+                                style={{ ...inputStyle, opacity: fsEnabled ? 1 : 0.6 }}
+                            />
+                        </div>
+                        <div>
+                            <button
+                                type="submit"
+                                disabled={savingFs}
+                                style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '8px',
+                                    padding: '11px 20px',
+                                    borderRadius: '12px',
+                                    border: 'none',
+                                    background: '#1C0505',
+                                    color: '#F59E0B',
+                                    fontWeight: 800,
+                                    fontSize: '0.88rem',
+                                    cursor: savingFs ? 'not-allowed' : 'pointer'
+                                }}
+                            >
+                                <Save size={16} /> {savingFs ? 'Saving...' : 'Save Free Shipping'}
+                            </button>
+                        </div>
+                    </div>
+                </form>
 
                 {/* Delivery Location Rates Manager */}
                 <div style={{ background: 'white', padding: '28px', borderRadius: '20px', border: '1px solid #e2e8f0', boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
@@ -2013,7 +1816,7 @@ const AdminDashboard = () => {
 
                                         <div>
                                             <label style={{ display: 'block', fontWeight: 800, fontSize: '0.82rem', marginBottom: '6px', color: '#334155' }}>Account Name / Holder</label>
-                                            <input type="text" placeholder="e.g. Chilled and Frozen Hub" value={formData.account_name} onChange={(e) => setFormData({ ...formData, account_name: e.target.value })} style={inputStyle} />
+                                            <input type="text" placeholder="e.g. Steak Factory" value={formData.account_name} onChange={(e) => setFormData({ ...formData, account_name: e.target.value })} style={inputStyle} />
                                         </div>
 
                                         <div>
@@ -2078,6 +1881,11 @@ const AdminDashboard = () => {
         );
     };
     const StoreGeneralSettings = () => {
+        const MAX_HERO_SLIDES = 4;
+        const heroSlides = Array.isArray(storeSettings.banner_images) ? storeSettings.banner_images : [];
+        const [heroUploading, setHeroUploading] = useState(false);
+        const [logoUploading, setLogoUploading] = useState(false);
+
         const handleSave = async (e) => {
             e.preventDefault();
             const formData = new FormData(e.target);
@@ -2099,6 +1907,61 @@ const AdminDashboard = () => {
             }
         };
 
+        // Hero slides live in store_settings.banner_images and are capped at 4.
+        const handleHeroUpload = async (fileList) => {
+            const files = Array.from(fileList || []);
+            if (files.length === 0) return;
+            const room = MAX_HERO_SLIDES - heroSlides.length;
+            if (room <= 0) {
+                showMessage(`Maximum of ${MAX_HERO_SLIDES} hero slides. Remove one before adding another.`);
+                return;
+            }
+            const toAdd = files.slice(0, room);
+            if (files.length > room) {
+                showMessage(`Only ${room} more hero slide(s) allowed (max ${MAX_HERO_SLIDES}).`);
+            }
+            setHeroUploading(true);
+            try {
+                const urls = [];
+                for (const file of toAdd) {
+                    urls.push(await uploadImage(file, 'hero-slides', { maxSize: 1400, quality: 0.85 }));
+                }
+                await persistStoreSettings({ banner_images: [...heroSlides, ...urls].slice(0, MAX_HERO_SLIDES) });
+                showMessage('Hero slides updated!');
+            } catch (err) {
+                console.error(err);
+                showMessage(`Hero slide upload failed: ${err.message}`);
+            } finally {
+                setHeroUploading(false);
+            }
+        };
+
+        const handleHeroRemove = async (index) => {
+            try {
+                await persistStoreSettings({ banner_images: heroSlides.filter((_, i) => i !== index) });
+                showMessage('Hero slide removed.');
+            } catch (err) {
+                showMessage(`Could not remove slide: ${err.message}`);
+            }
+        };
+
+        // Replacement store logo: written straight to store_settings.logo_url so the public
+        // header/footer pick it up on the next load.
+        const handleLogoUpload = async (file) => {
+            if (!file) return;
+            setLogoUploading(true);
+            try {
+                const url = await uploadImage(file, 'logos', { maxSize: 512, quality: 0.9 });
+                await persistStoreSettings({ logo_url: url });
+                showMessage('Store logo updated!');
+            } catch (err) {
+                console.error(err);
+                showMessage(`Logo upload failed: ${err.message}`);
+            } finally {
+                setLogoUploading(false);
+            }
+        };
+
         return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
                 {/* General Settings Form */}
@@ -2106,7 +1969,42 @@ const AdminDashboard = () => {
                     <h2 style={{ margin: '0 0 24px', fontSize: '1.4rem', fontWeight: 800, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
                          General Store Settings
                     </h2>
-                    <form onSubmit={handleSave}>
+                    <form key={storeSettings.updated_at || storeSettings.id || 'init'} onSubmit={handleSave}>
+                        {/* Store Logo */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '20px', flexWrap: 'wrap', paddingBottom: '24px', marginBottom: '24px', borderBottom: '1px solid #e2e8f0' }}>
+                            <img
+                                src={storeSettings.logo_url || '/logo.png'}
+                                alt="Store logo"
+                                style={{ height: '88px', width: '88px', borderRadius: '14px', border: '2px solid #F59E0B', background: 'white', objectFit: 'cover' }}
+                                onError={(e) => { e.currentTarget.src = '/logo.png'; }}
+                            />
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                <span style={{ fontWeight: 700, fontSize: '0.85rem' }}>Store Logo</span>
+                                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 18px', borderRadius: '12px', background: '#1C0505', color: '#F59E0B', fontWeight: 800, fontSize: '0.85rem', cursor: logoUploading ? 'wait' : 'pointer' }}>
+                                        <input
+                                            type="file"
+                                            accept="image/*"
+                                            disabled={logoUploading}
+                                            onChange={(e) => { handleLogoUpload(e.target.files?.[0]); e.target.value = ''; }}
+                                            style={{ display: 'none' }}
+                                        />
+                                        <Camera size={16} /> {logoUploading ? 'Uploading...' : 'Upload Logo'}
+                                    </label>
+                                    {storeSettings.logo_url && storeSettings.logo_url !== '/logo.png' && (
+                                        <button
+                                            type="button"
+                                            onClick={() => persistStoreSettings({ logo_url: '/logo.png' })}
+                                            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '10px 18px', borderRadius: '12px', background: 'white', color: '#dc2626', border: '1px solid #fecaca', fontWeight: 800, fontSize: '0.85rem', cursor: 'pointer' }}
+                                        >
+                                            Reset
+                                        </button>
+                                    )}
+                                </div>
+                                <span style={{ fontSize: '0.75rem', color: '#64748b' }}>Square image works best (PNG or JPG).</span>
+                            </div>
+                        </div>
+
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px' }}>
                             <div>
                                 <label style={{ display: 'block', fontWeight: 700, fontSize: '0.85rem', marginBottom: '6px' }}>Store Name</label>
@@ -2161,17 +2059,69 @@ const AdminDashboard = () => {
                         </button>
                     </form>
                 </div>
+
+                {/* Hero Slides — landing page slideshow (max 4) */}
+                <div style={{ background: 'white', padding: '28px', borderRadius: '20px', border: '1px solid #e2e8f0', boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px', flexWrap: 'wrap' }}>
+                        <div>
+                            <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}> Hero Slides</h2>
+                            <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#64748b' }}>Images shown on the landing page slideshow. Maximum of {MAX_HERO_SLIDES} images.</p>
+                        </div>
+                        <span style={{ fontWeight: 800, fontSize: '0.85rem', color: heroSlides.length >= MAX_HERO_SLIDES ? '#dc2626' : '#64748b', paddingTop: '6px' }}>
+                            {heroSlides.length} / {MAX_HERO_SLIDES}
+                        </span>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: '14px', marginTop: '20px' }}>
+                        {heroSlides.map((url, idx) => (
+                            <div key={`${url}-${idx}`} style={{ position: 'relative', borderRadius: '14px', overflow: 'hidden', border: '1px solid #e2e8f0', background: '#f8fafc', aspectRatio: '16 / 10' }}>
+                                <img
+                                    src={url}
+                                    alt={`Hero slide ${idx + 1}`}
+                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                                    onError={(e) => { e.currentTarget.style.opacity = 0.25; }}
+                                />
+                                <span style={{ position: 'absolute', top: '8px', left: '8px', background: 'rgba(0,0,0,0.6)', color: 'white', fontSize: '0.7rem', fontWeight: 800, padding: '2px 8px', borderRadius: '999px' }}>{idx + 1}</span>
+                                <button
+                                    type="button"
+                                    onClick={() => handleHeroRemove(idx)}
+                                    title="Remove slide"
+                                    style={{ position: 'absolute', top: '8px', right: '8px', width: '28px', height: '28px', borderRadius: '50%', border: 'none', background: '#dc2626', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 8px rgba(0,0,0,0.25)' }}
+                                >
+                                    <X size={15} />
+                                </button>
+                            </div>
+                        ))}
+
+                        {heroSlides.length < MAX_HERO_SLIDES && (
+                            <label
+                                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '8px', borderRadius: '14px', border: '2px dashed #cbd5e1', background: '#f8fafc', cursor: heroUploading ? 'wait' : 'pointer', aspectRatio: '16 / 10', color: '#64748b', fontWeight: 700, fontSize: '0.85rem' }}
+                            >
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    multiple
+                                    disabled={heroUploading}
+                                    onChange={(e) => { handleHeroUpload(e.target.files); e.target.value = ''; }}
+                                    style={{ display: 'none' }}
+                                />
+                                <ImageIcon size={26} />
+                                {heroUploading ? 'Uploading...' : 'Add Images'}
+                            </label>
+                        )}
+                    </div>
+                </div>
             </div>
         );
     };
 
     // 
-    // MAIN LAYOUT RENDER â€” STEAK FACTORY BRAND THEME
+    // MAIN LAYOUT RENDER - STEAK FACTORY BRAND THEME
     // 
     return (
-        <div style={{ display: 'flex', minHeight: '100vh', background: '#FFF8F0', fontFamily: 'Outfit, sans-serif' }}>
+        <div className="admin-shell" style={{ display: 'flex', minHeight: '100vh', background: '#FFF8F0', fontFamily: 'Outfit, sans-serif' }}>
             {/* Sidebar Navigation */}
-            <aside style={{
+            <aside className="admin-sidebar" style={{
                 width: '260px',
                 background: 'linear-gradient(160deg, #C41010 0%, #B50E0E 40%, #9B0C0C 100%)',
                 color: 'white',
@@ -2186,7 +2136,7 @@ const AdminDashboard = () => {
             }}>
                 <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '36px', paddingLeft: '6px' }}>
-                        <img src={storeSettings.logo_url || "/logo.png"} alt="Logo" style={{ height: '42px', width: '42px', borderRadius: '50%', border: '2px solid #F59E0B', background: 'white', objectFit: 'cover' }} onError={(e) => { e.currentTarget.src = '/logo.png'; }} />
+                        <img src={storeSettings.logo_url || "/logo.png"} alt="Logo" style={{ height: '42px', width: '42px', borderRadius: '8px', border: '2px solid #F59E0B', background: 'white', objectFit: 'cover' }} onError={(e) => { e.currentTarget.src = '/logo.png'; }} />
                         <div>
                             <div style={{ fontSize: '1.02rem', fontWeight: 900, color: '#F59E0B', lineHeight: 1.1 }}>Steak Factory</div>
                             <span style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.65)', textTransform: 'uppercase', letterSpacing: '0.8px', fontWeight: 600 }}>Admin Portal</span>
@@ -2195,24 +2145,10 @@ const AdminDashboard = () => {
 
                     <nav style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                         <SidebarItem
-                            icon={<List size={18} />}
-                            label="Inventory View"
-                            active={false}
-                            onClick={() => {
-                                try {
-                                    navigate('/admin/inventory');
-                                    console.log('Navigated to inventory page');
-                                } catch (error) {
-                                    console.error('Navigation error:', error);
-                                    showMessage('Error navigating to inventory page');
-                                }
-                            }}
-                        />
-                        <SidebarItem
-                            icon={<Tag size={18} />}
-                            label="Categories"
-                            active={activeTab === 'categories'}
-                            onClick={() => switchTab('categories')}
+                            icon={<Utensils size={18} />}
+                            label="Menu Management"
+                            active={activeTab === 'menu'}
+                            onClick={() => switchTab('menu')}
                         />
                         <SidebarItem
                             icon={<ShoppingBag size={18} />}
@@ -2270,15 +2206,45 @@ const AdminDashboard = () => {
             </aside>
 
             {/* Main Workspace Area */}
-            <main style={{ marginLeft: '260px', flex: 1, padding: '32px 40px', maxWidth: '1280px' }}>
-                {/* Notification Banner */}
-                {message && (
+            <main className="admin-main" style={{ marginLeft: '260px', flex: 1, padding: '32px 40px', maxWidth: '1280px' }}>
+                {/* New-order alarm — keeps ringing until stopped */}
+                {orderAlarm && (
                     <div style={{
                         position: 'fixed',
                         top: '20px',
                         left: '58%',
                         transform: 'translateX(-50%)',
-                        background: /error|could not|not saved|not to the database|not from the database|âŒ/i.test(message) ? '#ef4444' : '#B91C1C',
+                        background: '#DC2626',
+                        color: 'white',
+                        padding: '12px 18px',
+                        borderRadius: '14px',
+                        zIndex: 6000,
+                        fontWeight: 800,
+                        boxShadow: '0 12px 30px rgba(0,0,0,0.25)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '12px'
+                    }}>
+                        <Bell size={18} />
+                        <span>New order received!</span>
+                        <button
+                            type="button"
+                            onClick={stopOrderAlarm}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'white', color: '#DC2626', border: 'none', borderRadius: '10px', padding: '6px 14px', fontWeight: 900, fontSize: '0.82rem', cursor: 'pointer' }}
+                        >
+                            <X size={14} /> Stop
+                        </button>
+                    </div>
+                )}
+
+                {/* Notification Banner */}
+                {message && (
+                    <div style={{
+                        position: 'fixed',
+                        top: orderAlarm ? '86px' : '20px',
+                        left: '58%',
+                        transform: 'translateX(-50%)',
+                        background: /error|could not|not saved|not to the database|not from the database/i.test(message) ? '#ef4444' : '#B91C1C',
                         color: 'white',
                         padding: '12px 24px',
                         borderRadius: '14px',
@@ -2307,13 +2273,12 @@ const AdminDashboard = () => {
                 }}>
                     <div>
                         <h1 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 900, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
-                            {activeTab === 'menu' && 'ðŸ¥© Product Catalog Editor'}
-                            {activeTab === 'categories' && 'ðŸ·ï¸ Store Categories'}
-                            {activeTab === 'orders' && 'ðŸ“¦ Customer Orders'}
-                            {activeTab === 'analytics' && 'ðŸ“Š Sales Analytics'}
-                            {activeTab === 'orderTypes' && 'ðŸšš Order & Fulfillment Methods'}
-                            {activeTab === 'payment' && 'ðŸ’³ Payment Methods'}
-                            {activeTab === 'settings' && 'âš™ï¸ Store General Settings'}
+                            {activeTab === 'menu' && 'Product Catalog Editor'}
+                            {activeTab === 'orders' && 'Customer Orders'}
+                            {activeTab === 'analytics' && 'Sales Analytics'}
+                            {activeTab === 'orderTypes' && 'Order & Fulfillment Methods'}
+                            {activeTab === 'payment' && 'Payment Methods'}
+                            {activeTab === 'settings' && 'Store General Settings'}
                         </h1>
                     </div>
 
@@ -2322,7 +2287,7 @@ const AdminDashboard = () => {
                             padding: '6px 14px', borderRadius: '20px', fontSize: '0.78rem', fontWeight: 800,
                             background: 'rgba(185,28,28,0.08)', color: '#B91C1C'
                         }}>
-                            ðŸ”´ Steak Factory
+                            Steak Factory
                         </span>
                         <a href="/" target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'linear-gradient(135deg,#DC2626 0%,#B91C1C 100%)', color: '#fff', textDecoration: 'none', padding: '8px 16px', borderRadius: '12px', fontSize: '0.82rem', fontWeight: 800 }}>
                             <span>View Live Store</span> <ExternalLink size={14} />
@@ -2332,7 +2297,6 @@ const AdminDashboard = () => {
 
                 {/* Tab Views */}
                 {activeTab === 'menu' && <MenuManager />}
-                {activeTab === 'categories' && <CategoryManager />}
                 {activeTab === 'orders' && <OrderHistory />}
                 {activeTab === 'analytics' && <SalesAnalytics />}
                 {activeTab === 'orderTypes' && <OrderTypeManager />}
@@ -2376,10 +2340,19 @@ const SalesAnalytics = () => {
     const [dateRange, setDateRange] = useState('30');
 
     useEffect(() => {
-        const savedOrders = localStorage.getItem('orders');
-        const savedItems = localStorage.getItem('menuItems');
-        if (savedOrders) setOrders(JSON.parse(savedOrders));
-        if (savedItems) setItems(JSON.parse(savedItems));
+        const reload = () => {
+            const savedOrders = localStorage.getItem('orders');
+            const savedItems = localStorage.getItem('menuItems');
+            if (savedOrders) setOrders(JSON.parse(savedOrders));
+            if (savedItems) setItems(JSON.parse(savedItems));
+        };
+        reload();
+        window.addEventListener('orders_updated', reload);
+        window.addEventListener('store_data_updated', reload);
+        return () => {
+            window.removeEventListener('orders_updated', reload);
+            window.removeEventListener('store_data_updated', reload);
+        };
     }, []);
 
     // Store visits (one per browser per day), recorded by the storefront
@@ -2514,7 +2487,7 @@ const SalesAnalytics = () => {
                 <div style={statCardStyle('linear-gradient(135deg, #059669 0%, #10b981 100%)')}>
                     <div style={{ opacity: 0.12, position: 'absolute', right: -8, top: -8 }}><DollarSign size={80} /></div>
                     <div style={{ fontSize: '0.78rem', fontWeight: 700, opacity: 0.85, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Total Revenue</div>
-                    <div style={{ fontSize: '1.6rem', fontWeight: 900, marginTop: '6px' }}>â‚±{totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
+                    <div style={{ fontSize: '1.6rem', fontWeight: 900, marginTop: '6px' }}>₱{totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
                     <div style={{ fontSize: '0.75rem', marginTop: '4px', opacity: 0.8 }}>{completedOrders.length} completed orders</div>
                 </div>
                 <div style={statCardStyle('linear-gradient(135deg, #0284c7 0%, #38bdf8 100%)')}>
@@ -2526,7 +2499,7 @@ const SalesAnalytics = () => {
                 <div style={statCardStyle('linear-gradient(135deg, #7c3aed 0%, #a78bfa 100%)')}>
                     <div style={{ opacity: 0.12, position: 'absolute', right: -8, top: -8 }}><TrendingUp size={80} /></div>
                     <div style={{ fontSize: '0.78rem', fontWeight: 700, opacity: 0.85, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Avg Order Value</div>
-                    <div style={{ fontSize: '1.6rem', fontWeight: 900, marginTop: '6px' }}>â‚±{avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                    <div style={{ fontSize: '1.6rem', fontWeight: 900, marginTop: '6px' }}>₱{avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                     <div style={{ fontSize: '0.75rem', marginTop: '4px', opacity: 0.8 }}>{totalItems} items sold</div>
                 </div>
                 <div style={statCardStyle('linear-gradient(135deg, #dc2626 0%, #f87171 100%)')}>
@@ -2542,7 +2515,7 @@ const SalesAnalytics = () => {
             {/* Store Visits: ordered vs. browsed only */}
             <div style={{ background: 'white', borderRadius: '20px', padding: '24px', border: '1px solid #e2e8f0', boxShadow: '0 4px 15px rgba(0,0,0,0.04)' }}>
                 <h3 style={{ margin: '0 0 4px', fontSize: '1rem', fontWeight: 900, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
-                    ðŸ‘¥ Store Visits (last {dateRange} days)
+                    Store Visits (last {dateRange} days)
                 </h3>
                 <p style={{ margin: '0 0 18px', fontSize: '0.78rem', color: '#64748b' }}>
                     Each visitor is counted once per day. A visit counts as "ordered" when that visitor sent an order.
@@ -2590,7 +2563,7 @@ const SalesAnalytics = () => {
                 {/* Daily Sales Bar Chart */}
                 <div style={{ background: 'white', borderRadius: '20px', padding: '24px', border: '1px solid #e2e8f0', boxShadow: '0 4px 15px rgba(0,0,0,0.04)' }}>
                     <h3 style={{ margin: '0 0 20px', fontSize: '1rem', fontWeight: 900, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
-                        ðŸ“Š Daily Sales Revenue
+                        Daily Sales Revenue
                     </h3>
                     <div style={{ display: 'flex', alignItems: 'flex-end', gap: '3px', height: '200px', padding: '0 4px' }}>
                         {Object.entries(dailySales).map(([day, amount]) => (
@@ -2608,7 +2581,7 @@ const SalesAnalytics = () => {
                                         minHeight: '4px',
                                         position: 'relative'
                                     }}
-                                    title={`${day}: â‚±${amount.toLocaleString()}`}
+                                    title={`${day}: ₱${amount.toLocaleString()}`}
                                 />
                                 <span style={{ fontSize: '0.55rem', color: '#94a3b8', fontWeight: 700, transform: 'rotate(-45deg)', transformOrigin: 'center', whiteSpace: 'nowrap' }}>
                                     {day}
@@ -2621,7 +2594,7 @@ const SalesAnalytics = () => {
                 {/* Order Status Distribution */}
                 <div style={{ background: 'white', borderRadius: '20px', padding: '24px', border: '1px solid #e2e8f0', boxShadow: '0 4px 15px rgba(0,0,0,0.04)' }}>
                     <h3 style={{ margin: '0 0 20px', fontSize: '1rem', fontWeight: 900, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
-                        ðŸ“‹ Order Status
+                        Order Status
                     </h3>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                         {[
@@ -2663,7 +2636,7 @@ const SalesAnalytics = () => {
             {/* Top Products */}
             <div style={{ background: 'white', borderRadius: '20px', padding: '24px', border: '1px solid #e2e8f0', boxShadow: '0 4px 15px rgba(0,0,0,0.04)' }}>
                 <h3 style={{ margin: '0 0 20px', fontSize: '1rem', fontWeight: 900, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
-                    ðŸ† Top Selling Products
+                    Top Selling Products
                 </h3>
                 {topProducts.length === 0 ? (
                     <div style={{ textAlign: 'center', padding: '40px 20px', color: '#94a3b8', fontSize: '0.9rem' }}>

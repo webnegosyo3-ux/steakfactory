@@ -2,21 +2,31 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   ShoppingBag, Plus, Minus, X, MessageSquare,
   MapPin, Phone, ChevronLeft, ChevronRight, Truck, Store,
-  CheckCircle, Copy, ArrowLeft, Package, Users, Star,
-  Info, Flame
+  CheckCircle, Copy, ArrowLeft, Package, Users,
+  Info, Flame, Clock
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { recordStoreVisit, markVisitOrdered } from '../visitTracking';
 
 /* ─── Messenger Page ID ───────────────────────────────────── */
-const MESSENGER_PAGE_ID = 'SteakFactoryByJonazVirtucio';
+const MESSENGER_PAGE_ID = 'SteakSupplier';
 
 const DEFAULT_HERO_SLIDES = [
   '/hero.jpg',
   '/hero-banner.png',
   'https://images.unsplash.com/photo-1603048588665-791ca8aea617?auto=format&fit=crop&w=1000&q=80',
   'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=1000&q=80',
+];
+
+/* ─── Retail menu (shown in the Order Retail section) ─────── */
+const RETAIL_ITEMS = [
+  { id: 'retail-marbled-flatiron', name: 'Marbled Flatiron', description: '5 cuts (approx. 50g per cut)', price: 1450, unit: '/kilo', image: '', out_of_stock: false },
+  { id: 'retail-angus-ribeye', name: 'Angus Ribeye', description: '500g per pack (approx. 1 cut)', price: 1950, unit: '/500g', image: '', out_of_stock: false },
+  { id: 'retail-butteraged-tbone', name: 'Butteraged T-Bone', description: '4 cuts', price: 1499, unit: '/kilo', image: '', out_of_stock: false },
+  { id: 'retail-rounded-ribeye', name: 'Rounded Ribeye', description: '4 cuts (approx. 50g per cut)', price: 2499, unit: '/kilo', image: '', out_of_stock: false },
+  { id: 'retail-wagyu-cubes', name: 'Wagyu Cubes', description: '1 kilo per pack (50–70 pcs per pack)', price: 1399, unit: '/kilo', image: '', out_of_stock: false },
+  { id: 'retail-marbled-striploin', name: 'Marbled Striploin', description: '2 cuts / 3 cuts / 4 cuts', price: 1600, unit: '/kilo', image: '', out_of_stock: false },
 ];
 
 /* ─── Statics ─────────────────────────────────────────────── */
@@ -38,6 +48,9 @@ const ORDER_MODES = {
 
 /* ─── Helpers ─────────────────────────────────────────────── */
 const fmt = (n) => `₱${Number(n).toLocaleString('en-PH', { minimumFractionDigits: 0 })}`;
+
+// Cash methods (Cash on Delivery) don't require a payment reference number.
+const isCashPaymentName = (name) => /cash|cod/i.test(name || '');
 
 const startCopy = (text) => {
   try {
@@ -64,14 +77,13 @@ export default function Home() {
 
   /* ── Data ──────────────────────────────────────────────── */
   const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [activeCategory, setActiveCategory] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
   /* ── Cart ──────────────────────────────────────────────── */
   const [cart, setCart] = useState([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState(null);
 
   /* ── Checkout ──────────────────────────────────────────── */
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
@@ -79,8 +91,11 @@ export default function Home() {
   const [paymentMethod, setPaymentMethod] = useState('');
   const [paymentSettings, setPaymentSettings] = useState([]);
   const [customer, setCustomer] = useState({
-    name: '', phone: '', address: '', landmark: '', pickup_time: '',
+    name: '', phone: '', address: '', landmark: '', pickup_time: '', reference: '',
   });
+
+  /* ── Checkout wizard (1: order type, 2: details, 3: payment, 4: reference) ── */
+  const [checkoutStep, setCheckoutStep] = useState(1);
 
   /* ── Receipt ───────────────────────────────────────────── */
   const [sentOrder, setSentOrder] = useState(null);
@@ -89,6 +104,26 @@ export default function Home() {
   /* ── Hero Slideshow (desktop) ──────────────────────────── */
   const [heroSlides, setHeroSlides] = useState(DEFAULT_HERO_SLIDES);
   const [activeSlide, setActiveSlide] = useState(0);
+
+  /* ── Store logo (editable in Admin) ────────────────────── */
+  const [logoUrl, setLogoUrl] = useState('/logo.png');
+
+  /* ── Store details from General Settings (editable in Admin) ── */
+  const [storeInfo, setStoreInfo] = useState({
+    store_name: 'Steak Factory',
+    address: 'Caltex Road, Banaba South, Batangas City',
+    contact: '09947246294 / 09949314800',
+    open_time: '08:00',
+    close_time: '19:00',
+    manual_status: 'auto',
+  });
+
+  /* ── Free Shipping Delivery (editable in Admin Orders) ─── */
+  const [freeShipping, setFreeShipping] = useState({
+    enabled: true,
+    note: 'FREE DELIVERY around Metro Manila',
+    minAmount: 0,
+  });
 
   const catalogRef = useRef(null);
 
@@ -104,21 +139,40 @@ export default function Home() {
     return () => clearInterval(timer);
   }, [step, heroSlides.length]);
 
-  /* ── Load products & categories ────────────────────────── */
+  /* ── Load products & store data ────────────────────────── */
   useEffect(() => {
     const load = async () => {
       setIsLoading(true);
       try {
-        const [{ data: cats }, { data: items }, { data: pays }, { data: settings }] = await Promise.all([
-          supabase.from('categories').select('*').order('sort_order', { ascending: true }),
+        const [{ data: items }, { data: pays }, { data: settings }, { data: freeRow }] = await Promise.all([
           supabase.from('menu_items').select('*').order('sort_order', { ascending: true }),
           supabase.from('payment_settings').select('*').eq('is_active', true),
-          supabase.from('store_settings').select('banner_images').limit(1).maybeSingle(),
+          supabase.from('store_settings').select('banner_images, logo_url, store_name, address, contact, open_time, close_time, manual_status').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
+          supabase.from('delivery_locations').select('*').eq('id', '__free_shipping__').maybeSingle(),
         ]);
-        if (cats) setCategories(cats);
         if (items) setProducts(items);
         if (Array.isArray(settings?.banner_images) && settings.banner_images.length > 0) {
           setHeroSlides(settings.banner_images);
+        }
+        if (settings?.logo_url) setLogoUrl(settings.logo_url);
+        if (settings) setStoreInfo(prev => ({
+          store_name: (settings.store_name || prev.store_name).trim(),
+          address: (settings.address || prev.address).trim(),
+          contact: (settings.contact || prev.contact).trim(),
+          // Postgres TIME is returned as "08:00:00" — show only "08:00".
+          open_time: settings.open_time ? String(settings.open_time).slice(0, 5) : prev.open_time,
+          close_time: settings.close_time ? String(settings.close_time).slice(0, 5) : prev.close_time,
+          manual_status: settings.manual_status || prev.manual_status,
+        }));
+        if (freeRow) {
+          try {
+            const parsed = JSON.parse(freeRow.name);
+            setFreeShipping({
+              enabled: Boolean(parsed.enabled),
+              note: parsed.note || 'FREE DELIVERY around Metro Manila',
+              minAmount: Number(freeRow.charge ?? parsed.minAmount ?? 0),
+            });
+          } catch { /* ignore malformed config */ }
         }
         if (pays && pays.length) setPaymentSettings(pays);
         else setPaymentSettings([
@@ -134,7 +188,9 @@ export default function Home() {
     // Realtime
     const ch = supabase.channel('sf-public')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items' }, load)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, load)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'delivery_locations' }, load)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'store_settings' }, load)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_settings' }, load)
       .subscribe();
     return () => supabase.removeChannel(ch);
   }, []);
@@ -143,12 +199,31 @@ export default function Home() {
   const cartCount = cart.reduce((s, i) => s + i.qty, 0);
   const cartSubtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
 
-  const filteredProducts = products.filter(p => {
-    if (activeCategory !== 'all' && p.category_id !== activeCategory) return false;
+  // Order Retail uses the fixed retail list; Order Wholesale uses the store menu.
+  const sourceProducts = orderMode === 'retail' ? RETAIL_ITEMS : products;
+  const filteredProducts = sourceProducts.filter(p => {
     if (p.out_of_stock) return false;
     if (searchTerm && !p.name.toLowerCase().includes(searchTerm.toLowerCase())) return false;
     return true;
   });
+
+  /* ── Checkout payments (always include a Cash on Delivery option) ── */
+  const checkoutPayments = paymentSettings.some(p => isCashPaymentName(p.name))
+    ? paymentSettings
+    : [...paymentSettings, { id: 'cod', name: 'Cash on Delivery', account_number: 'N/A', account_name: 'Cash Payment' }];
+  const selectedPayment = checkoutPayments.find(p => p.id === paymentMethod) || null;
+  const needsReference = Boolean(selectedPayment) && !isCashPaymentName(selectedPayment.name);
+
+  /* ── Store open/closed status (from General Settings) ──── */
+  const toMinutes = (t) => {
+    const [h, m] = String(t || '0:0').split(':').map(Number);
+    return (h || 0) * 60 + (m || 0);
+  };
+  const nowMinutes = new Date().getHours() * 60 + new Date().getMinutes();
+  const isStoreOpen = storeInfo.manual_status === 'open'
+    || (storeInfo.manual_status === 'auto'
+        && nowMinutes >= toMinutes(storeInfo.open_time)
+        && nowMinutes < toMinutes(storeInfo.close_time));
 
   /* ── Cart helpers ──────────────────────────────────────── */
   const addToCart = (product) => {
@@ -159,7 +234,7 @@ export default function Home() {
         id: product.id,
         name: product.name,
         price: Number(product.promo_price || product.price),
-        image_url: product.image_url,
+        image_url: product.image,
         unit: product.unit || '/kg',
         qty: 1,
       }];
@@ -182,7 +257,6 @@ export default function Home() {
 
   const handleChooseMode = (mode) => {
     setOrderMode(mode);
-    setActiveCategory('all');
     setStep(STEPS.CATALOG);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -195,7 +269,8 @@ export default function Home() {
   /* ── Checkout ──────────────────────────────────────────── */
   const buildMessage = () => {
     const lines = cart.map((i, idx) => `${idx + 1}. ${i.name} x${i.qty} = ${fmt(i.price * i.qty)}`);
-    const payName = paymentSettings.find(p => p.id === paymentMethod)?.name || paymentMethod;
+    const payName = selectedPayment?.name || paymentMethod;
+    const referenceLine = customer.reference?.trim() ? `\nReference No.: ${customer.reference.trim()}` : '';
     let details = `Name: ${customer.name}\nPhone: ${customer.phone}`;
     if (orderType === 'delivery') {
       details += `\nAddress: ${customer.address}`;
@@ -206,7 +281,7 @@ export default function Home() {
     return `Hello! I would like to place an order 🥩
 
 Order Type: ${orderMode?.toUpperCase()} — ${orderType.toUpperCase()}
-Payment: ${payName}
+Payment: ${payName}${referenceLine}
 
 Customer:
 ${details}
@@ -220,12 +295,24 @@ TOTAL: ${fmt(cartSubtotal)}
 Thank you!`;
   };
 
+  const handleCheckoutNext = () => {
+    if (checkoutStep === 1 && !orderType) { alert('Please select Pickup or Delivery.'); return; }
+    if (checkoutStep === 2) {
+      if (!customer.name || !customer.phone) { alert('Please fill in your Name and Phone.'); return; }
+      if (orderType === 'delivery' && !customer.address) { alert('Please enter your delivery address.'); return; }
+      if (orderType === 'pickup' && !customer.pickup_time) { alert('Please enter your preferred pickup time.'); return; }
+    }
+    if (checkoutStep === 3 && !paymentMethod) { alert('Please select a payment method.'); return; }
+    setCheckoutStep(s => Math.min(4, s + 1));
+  };
+
   const handlePlaceOrder = async () => {
     if (!orderType) { alert('Please select Pickup or Delivery.'); return; }
     if (!customer.name || !customer.phone) { alert('Please fill in your Name and Phone.'); return; }
     if (orderType === 'delivery' && !customer.address) { alert('Please enter your delivery address.'); return; }
     if (orderType === 'pickup' && !customer.pickup_time) { alert('Please enter your preferred pickup time.'); return; }
     if (!paymentMethod) { alert('Please select a payment method.'); return; }
+    if (needsReference && !customer.reference.trim()) { alert('Please enter your payment reference number.'); return; }
 
     const message = buildMessage();
     const copied = await startCopy(message);
@@ -233,7 +320,7 @@ Thank you!`;
     // Save order
     supabase.from('orders').insert([{
       order_type: `${orderMode}-${orderType}`,
-      payment_method: paymentSettings.find(p => p.id === paymentMethod)?.name || paymentMethod,
+      payment_method: selectedPayment?.name || paymentMethod,
       customer_details: customer,
       items: cart.map(i => `${i.name} x${i.qty}`),
       total_amount: cartSubtotal,
@@ -248,9 +335,10 @@ Thank you!`;
     window.scrollTo({ top: 0, behavior: 'smooth' });
     setTimeout(() => {
       setCart([]);
-      setCustomer({ name: '', phone: '', address: '', landmark: '', pickup_time: '' });
+      setCustomer({ name: '', phone: '', address: '', landmark: '', pickup_time: '', reference: '' });
       setOrderType('');
       setPaymentMethod('');
+      setCheckoutStep(1);
     }, 500);
   };
 
@@ -280,7 +368,7 @@ Thank you!`;
         href={`https://m.me/${MESSENGER_PAGE_ID}`}
         target="_blank"
         rel="noreferrer"
-        className="messenger-fab"
+        className={`messenger-fab${cartCount > 0 && step === STEPS.CATALOG ? ' above-cart-bar' : ''}`}
         title="Chat with us on Messenger"
       >
         {/* Official Messenger gradient logo */}
@@ -304,9 +392,27 @@ Thank you!`;
       {/* ── Global Header (hidden on landing) ─────────────── */}
       {step !== STEPS.LANDING && step !== STEPS.RECEIPT && step !== STEPS.ORDER_TYPE && (
         <header className="app-header">
+          {/* Wholesale minimum announcement bar */}
+          {orderMode === 'wholesale' && (
+            <div className="header-announcement">
+              <Info size={16} />
+              <span>
+                Wholesale orders require a minimum of <strong>10 kg</strong> per order.
+              </span>
+            </div>
+          )}
+          {/* Free delivery announcement bar (retail) */}
+          {orderMode === 'retail' && (
+            <div className="header-announcement">
+              <Truck size={16} />
+              <span>
+                Free delivery within <strong>Metro Manila</strong>
+              </span>
+            </div>
+          )}
           <div className="container header-inner">
             <button className="brand" onClick={() => { setStep(STEPS.LANDING); window.scrollTo({ top: 0 }); }} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
-              <img src="/logo.png" alt="Steak Factory" className="brand-logo" onError={e => { e.target.style.display = 'none'; }} />
+              <img src={logoUrl} alt="Steak Factory" className="brand-logo" onError={e => { e.target.style.display = 'none'; }} />
             </button>
             <div className="header-right">
               {step === STEPS.CATALOG && (
@@ -435,7 +541,6 @@ Thank you!`;
       ══════════════════════════════════════════════════════ */}
       {step === STEPS.ORDER_TYPE && (
         <section className="order-type-section">
-          <p className="step-label">Step 2 of 4</p>
           <h2>How would you like to order?</h2>
           <p className="sub">Choose your order type and browse our premium catalog.</p>
 
@@ -445,7 +550,13 @@ Thank you!`;
                 <div className="icon-wrap">{mode.icon}</div>
                 <h3>{mode.label}</h3>
                 <p>{mode.desc}</p>
-                <span className="note">{mode.note}</span>
+                <span className="note">
+                  {key === 'retail'
+                    ? (freeShipping.enabled
+                        ? (freeShipping.minAmount > 0 ? `${freeShipping.note} (Min. ${fmt(freeShipping.minAmount)})` : freeShipping.note)
+                        : 'Standard delivery rates apply')
+                    : mode.note}
+                </span>
                 <button className="btn-choose">Choose →</button>
               </div>
             ))}
@@ -463,44 +574,20 @@ Thank you!`;
       {step === STEPS.CATALOG && (
         <section className="catalog-section" ref={catalogRef}>
           <div className="container">
+            {/* Change Order Type (top) */}
+            <div style={{ marginBottom: 18 }}>
+              <button className="btn-back-top" onClick={handleBackToOrderType} style={{ marginTop: 0 }} aria-label="Change Order Type" title="Change Order Type">
+                <X size={20} />
+              </button>
+            </div>
+
             {/* Header */}
             <div className="catalog-header">
-              <p className="step-label">Step 3 of 4 — Browse & Add to Cart</p>
-              <h2>Our Premium Catalog</h2>
               <span className="order-mode-pill">
                 {orderMode === 'retail' ? <Store size={13} /> : <Truck size={13} />}
                 {ORDER_MODES[orderMode]?.label}
               </span>
             </div>
-
-            {/* Wholesale minimum bar */}
-            {orderMode === 'wholesale' && (
-              <div className="wholesale-note-bar">
-                <Info size={18} />
-                Wholesale orders require a minimum of <strong style={{ marginLeft: 4 }}>10 kg</strong> per order.
-              </div>
-            )}
-
-            {/* Category tabs */}
-            {categories.length > 0 && (
-              <div className="category-tabs">
-                <button
-                  className={`cat-tab${activeCategory === 'all' ? ' active' : ''}`}
-                  onClick={() => setActiveCategory('all')}
-                >
-                  All Products
-                </button>
-                {categories.map(cat => (
-                  <button
-                    key={cat.id}
-                    className={`cat-tab${activeCategory === cat.id ? ' active' : ''}`}
-                    onClick={() => setActiveCategory(cat.id)}
-                  >
-                    {cat.name}
-                  </button>
-                ))}
-              </div>
-            )}
 
             {/* Loading */}
             {isLoading && (
@@ -533,10 +620,10 @@ Thank you!`;
                   const price = Number(product.promo_price || product.price || 0);
                   const inCart = cart.find(i => i.id === product.id);
                   return (
-                    <div className="product-card" key={product.id}>
+                    <div className="product-card" key={product.id} onClick={() => setSelectedProduct(product)}>
                       <div className="product-img-wrap">
-                        {product.image_url ? (
-                          <img src={product.image_url} alt={product.name} className="product-img" loading="lazy" />
+                        {product.image ? (
+                          <img src={product.image} alt={product.name} className="product-img" loading="lazy" />
                         ) : (
                           <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f9f0ed' }}>
                             <Flame size={40} style={{ color: '#B91C1C', opacity: 0.3 }} />
@@ -561,7 +648,7 @@ Thank you!`;
                           ) : (
                             <button
                               className="btn-add"
-                              onClick={() => { addToCart(product); }}
+                              onClick={(e) => { e.stopPropagation(); addToCart(product); }}
                             >
                               <Plus size={14} />
                               {inCart ? `Add (${inCart.qty})` : 'Add'}
@@ -574,19 +661,16 @@ Thank you!`;
                 })}
               </div>
             )}
-
-            <div style={{ marginTop: 32, textAlign: 'center' }}>
-              <button className="btn-back-top" onClick={handleBackToOrderType}>
-                <ArrowLeft size={14} /> Change Order Type
-              </button>
-            </div>
           </div>
 
           {/* Sticky cart bar */}
           {cartCount > 0 && (
             <div className="sticky-cart-bar" onClick={() => setIsCartOpen(true)}>
               <ShoppingBag size={18} />
-              {cartCount} item{cartCount !== 1 ? 's' : ''} in cart
+              <span className="sticky-cart-count">
+                <span className="cart-count-full">{cartCount} item{cartCount !== 1 ? 's' : ''} in cart</span>
+                <span className="cart-count-short">{cartCount} item{cartCount !== 1 ? 's' : ''}</span>
+              </span>
               <span className="sticky-cart-total">{fmt(cartSubtotal)}</span>
               <span>CHECKOUT →</span>
             </div>
@@ -640,37 +724,70 @@ Thank you!`;
             <div className="footer-grid">
               <div>
                 <div className="footer-logo-row">
-                  <img src="/logo.png" alt="Steak Factory" className="footer-logo-img" onError={e => { e.target.src = '/logo.jpg'; }} />
+                  <img src={logoUrl} alt={storeInfo.store_name} className="footer-logo-img" onError={e => { e.target.src = '/logo.jpg'; }} />
                   <div>
-                    <p className="footer-brand-name">STEAK FACTORY</p>
-                    <p className="footer-brand-sub">by Jonaz Virtucio</p>
+                    <p className="footer-brand-name">{storeInfo.store_name}</p>
                   </div>
                 </div>
-                <p className="footer-desc">
-                  Supplying premium quality steaks to 1,000+ restaurants, hotels, and meat shops across the Philippines. We ship to Luzon, Visayas &amp; Mindanao.
-                </p>
-              </div>
-              <div>
-                <p className="footer-col-title">Delivery Info</p>
-                <ul className="footer-links">
-                  <li><Truck size={14} />Ships to Luzon, Visayas &amp; Mindanao</li>
-                  <li><Store size={14} />Free delivery in Metro Manila (Retail)</li>
-                  <li><Package size={14} />Min. 10 kg for Wholesale orders</li>
-                </ul>
               </div>
               <div>
                 <p className="footer-col-title">Contact Us</p>
                 <ul className="footer-links">
-                  <li><MessageSquare size={14} />Message us on Facebook Messenger</li>
-                  <li><Star size={14} />Trusted by 1,000+ clients</li>
+                  <li><MapPin size={14} />{storeInfo.address}</li>
+                  <li><Phone size={14} />{storeInfo.contact}</li>
+                </ul>
+              </div>
+              <div>
+                <p className="footer-col-title">Store Hours</p>
+                <ul className="footer-links">
+                  <li><Clock size={14} />{storeInfo.open_time} – {storeInfo.close_time}</li>
+                  <li style={{ color: isStoreOpen ? '#4ade80' : '#f87171', fontWeight: 600 }}>
+                    {isStoreOpen ? 'Open now' : 'Closed now'}
+                  </li>
                 </ul>
               </div>
             </div>
             <div className="footer-bottom">
-              © {new Date().getFullYear()} Steak Factory by Jonaz Virtucio. All rights reserved.
+              © {new Date().getFullYear()} {storeInfo.store_name}. All rights reserved.
             </div>
           </div>
         </footer>
+      )}
+
+      {/* ══════════════════════════════════════════════════════
+          PRODUCT DETAIL MODAL
+      ══════════════════════════════════════════════════════ */}
+      {selectedProduct && (
+        <div className="modal-overlay" onClick={() => setSelectedProduct(null)}>
+          <div className="modal-box pd-box" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setSelectedProduct(null)}>
+              <X size={18} />
+            </button>
+            <div className="pd-img-wrap">
+              {selectedProduct.image ? (
+                <img src={selectedProduct.image} alt={selectedProduct.name} className="pd-img" />
+              ) : (
+                <div className="pd-img-fallback"><Flame size={48} /></div>
+              )}
+              {selectedProduct.promo_price && <span className="product-badge">SALE</span>}
+            </div>
+            <div className="pd-body">
+              <h3 className="pd-title">{selectedProduct.name}</h3>
+              {selectedProduct.description && <p className="pd-desc">{selectedProduct.description}</p>}
+              <div className="pd-price-row">
+                <span className="pd-price">{fmt(Number(selectedProduct.promo_price || selectedProduct.price || 0))}</span>
+                {selectedProduct.unit && <span className="pd-unit">{selectedProduct.unit}</span>}
+              </div>
+              {selectedProduct.out_of_stock ? (
+                <span className="out-of-stock-label">Out of Stock</span>
+              ) : (
+                <button className="btn-add pd-add" onClick={() => { addToCart(selectedProduct); setSelectedProduct(null); }}>
+                  <Plus size={16} /> Add to Cart
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ══════════════════════════════════════════════════════
@@ -725,7 +842,7 @@ Thank you!`;
                     <span className="cart-total-label">Subtotal</span>
                     <span className="cart-total-amount">{fmt(cartSubtotal)}</span>
                   </div>
-                  <button className="btn-checkout" onClick={() => { setIsCartOpen(false); setIsCheckoutOpen(true); }}>
+                  <button className="btn-checkout" onClick={() => { setIsCartOpen(false); setCheckoutStep(1); setIsCheckoutOpen(true); }}>
                     Proceed to Checkout →
                   </button>
                 </div>
@@ -746,116 +863,198 @@ Thank you!`;
             </button>
 
             <h3 style={{ fontSize: '1.3rem', marginBottom: 4 }}>Checkout</h3>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: 20 }}>
-              Fill in your details and we'll confirm your order on Messenger.
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: 18 }}>
+              Complete the steps below, then send your order on Messenger.
             </p>
 
-            {/* Order type */}
-            <p className="checkout-section-label">Order Type</p>
-            <div className="order-type-pills">
-              {['pickup', 'delivery'].map(t => (
-                <button
-                  key={t}
-                  className={`order-pill${orderType === t ? ' active' : ''}`}
-                  onClick={() => setOrderType(t)}
-                >
-                  {t === 'pickup' ? <><Store size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />Pickup</> : <><Truck size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />Delivery</>}
-                </button>
-              ))}
+            {/* Step indicator */}
+            <div className="checkout-steps">
+              {['Order Type', 'Details', 'Payment', 'Reference'].map((label, i) => {
+                const n = i + 1;
+                return (
+                  <div key={label} className={`checkout-step${checkoutStep === n ? ' active' : ''}${checkoutStep > n ? ' done' : ''}`}>
+                    <span className="checkout-step-num">{checkoutStep > n ? '✓' : n}</span>
+                    <span className="checkout-step-label">{label}</span>
+                  </div>
+                );
+              })}
             </div>
 
-            {/* Customer details */}
-            <p className="checkout-section-label">Your Details</p>
-            <div className="form-row">
-              <input
-                className="form-input"
-                placeholder="Full Name *"
-                value={customer.name}
-                onChange={e => setCustomer(p => ({ ...p, name: e.target.value }))}
-              />
-              <input
-                className="form-input"
-                placeholder="Phone Number *"
-                value={customer.phone}
-                onChange={e => setCustomer(p => ({ ...p, phone: e.target.value }))}
-              />
-              {orderType === 'delivery' && (
-                <>
+            {/* STEP 1 — Order Type */}
+            {checkoutStep === 1 && (
+              <>
+                <p className="checkout-section-label">Order Type</p>
+                <div className="order-type-pills">
+                  {['pickup', 'delivery'].map(t => (
+                    <button
+                      key={t}
+                      className={`order-pill${orderType === t ? ' active' : ''}`}
+                      onClick={() => setOrderType(t)}
+                    >
+                      {t === 'pickup' ? <><Store size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />Pickup</> : <><Truck size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />Delivery</>}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {/* STEP 2 — Customer Details */}
+            {checkoutStep === 2 && (
+              <>
+                <p className="checkout-section-label">Your Details</p>
+                <div className="form-row">
                   <input
                     className="form-input"
-                    placeholder="Complete Delivery Address *"
-                    value={customer.address}
-                    onChange={e => setCustomer(p => ({ ...p, address: e.target.value }))}
+                    placeholder="Full Name *"
+                    value={customer.name}
+                    onChange={e => setCustomer(p => ({ ...p, name: e.target.value }))}
                   />
                   <input
                     className="form-input"
-                    placeholder="Landmark (optional)"
-                    value={customer.landmark}
-                    onChange={e => setCustomer(p => ({ ...p, landmark: e.target.value }))}
+                    placeholder="Phone Number *"
+                    value={customer.phone}
+                    onChange={e => setCustomer(p => ({ ...p, phone: e.target.value }))}
                   />
-                </>
-              )}
-              {orderType === 'pickup' && (
-                <input
-                  className="form-input"
-                  placeholder="Preferred Pickup Time *"
-                  value={customer.pickup_time}
-                  onChange={e => setCustomer(p => ({ ...p, pickup_time: e.target.value }))}
-                />
-              )}
-            </div>
-
-            {/* Payment */}
-            <p className="checkout-section-label">Payment Method</p>
-            <div className="payment-options">
-              {paymentSettings.map(pm => (
-                <div
-                  key={pm.id}
-                  className={`payment-option${paymentMethod === pm.id ? ' selected' : ''}`}
-                  onClick={() => setPaymentMethod(pm.id)}
-                >
-                  <span className="payment-option-name">{pm.name}</span>
-                  {pm.account_number && pm.account_number !== 'N/A' && (
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{pm.account_number}</span>
+                  {orderType === 'delivery' && (
+                    <>
+                      <input
+                        className="form-input"
+                        placeholder="Complete Delivery Address *"
+                        value={customer.address}
+                        onChange={e => setCustomer(p => ({ ...p, address: e.target.value }))}
+                      />
+                      <input
+                        className="form-input"
+                        placeholder="Landmark (optional)"
+                        value={customer.landmark}
+                        onChange={e => setCustomer(p => ({ ...p, landmark: e.target.value }))}
+                      />
+                    </>
                   )}
-                  <div className="payment-option-check">
-                    {paymentMethod === pm.id && <CheckCircle size={14} />}
+                  {orderType === 'pickup' && (
+                    <input
+                      className="form-input"
+                      placeholder="Preferred Pickup Time *"
+                      value={customer.pickup_time}
+                      onChange={e => setCustomer(p => ({ ...p, pickup_time: e.target.value }))}
+                    />
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* STEP 3 — Payment Method */}
+            {checkoutStep === 3 && (
+              <>
+                <p className="checkout-section-label">Payment Method</p>
+                <div className="payment-options">
+                  {checkoutPayments.map(pm => (
+                    <div
+                      key={pm.id}
+                      className={`payment-option${paymentMethod === pm.id ? ' selected' : ''}`}
+                      onClick={() => setPaymentMethod(pm.id)}
+                    >
+                      <span className="payment-option-name">{pm.name}</span>
+                      {pm.account_number && pm.account_number !== 'N/A' && (
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{pm.account_number}</span>
+                      )}
+                      <div className="payment-option-check">
+                        {paymentMethod === pm.id && <CheckCircle size={14} />}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {selectedPayment?.qr_url && (
+                  <div style={{ textAlign: 'center', marginTop: 14 }}>
+                    <img
+                      src={selectedPayment.qr_url}
+                      alt={`${selectedPayment.name} QR code`}
+                      style={{ width: 180, height: 180, objectFit: 'contain', borderRadius: 12, border: '1px solid #F0E8E4', background: '#fff', padding: 8 }}
+                      onError={e => { e.currentTarget.style.display = 'none'; }}
+                    />
+                    {selectedPayment.account_number && selectedPayment.account_number !== 'N/A' && (
+                      <p style={{ fontSize: '0.82rem', fontWeight: 700, marginTop: 8 }}>{selectedPayment.account_number}</p>
+                    )}
+                    {selectedPayment.account_name && (
+                      <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{selectedPayment.account_name}</p>
+                    )}
+                    <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 6 }}>
+                      Scan to pay, then enter your reference number on the next step.
+                    </p>
+                  </div>
+                )}
+                {selectedPayment && isCashPaymentName(selectedPayment.name) && (
+                  <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 10 }}>
+                    Pay with cash upon {orderType === 'delivery' ? 'delivery' : 'pickup'}. No reference number needed.
+                  </p>
+                )}
+              </>
+            )}
+
+            {/* STEP 4 — Reference Number + Order Summary */}
+            {checkoutStep === 4 && (
+              <>
+                <p className="checkout-section-label">{needsReference ? 'Payment Reference Number' : 'Reference Number (optional)'}</p>
+                {needsReference ? (
+                  <input
+                    className="form-input"
+                    placeholder="e.g. 0123456789012 *"
+                    value={customer.reference}
+                    onChange={e => setCustomer(p => ({ ...p, reference: e.target.value }))}
+                  />
+                ) : (
+                  <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                    Not required for Cash on Delivery.
+                  </p>
+                )}
+
+                <p className="checkout-section-label" style={{ marginTop: 16 }}>Order Summary</p>
+                <div className="checkout-summary">
+                  {cart.map(item => (
+                    <div className="checkout-summary-item" key={item.id}>
+                      <span>{item.name} × {item.qty}</span>
+                      <span>{fmt(item.price * item.qty)}</span>
+                    </div>
+                  ))}
+                  <div className="checkout-summary-total">
+                    <span>Total</span>
+                    <span>{fmt(cartSubtotal)}</span>
                   </div>
                 </div>
-              ))}
-            </div>
 
-            {/* Order summary */}
-            <p className="checkout-section-label">Order Summary</p>
-            <div className="checkout-summary">
-              {cart.map(item => (
-                <div className="checkout-summary-item" key={item.id}>
-                  <span>{item.name} × {item.qty}</span>
-                  <span>{fmt(item.price * item.qty)}</span>
-                </div>
-              ))}
-              <div className="checkout-summary-total">
-                <span>Total</span>
-                <span>{fmt(cartSubtotal)}</span>
-              </div>
-            </div>
-
-            {/* Free delivery note */}
-            {orderMode === 'retail' && orderType === 'delivery' && (
-              <p style={{ fontSize: '0.78rem', color: '#059669', fontWeight: 700, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Truck size={13} /> FREE delivery within Metro Manila!
-              </p>
-            )}
-            {orderMode === 'wholesale' && (
-              <p style={{ fontSize: '0.78rem', color: 'var(--red)', fontWeight: 700, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Info size={13} /> Min. 10 kg for wholesale orders.
-              </p>
+                {/* Free delivery note */}
+                {orderMode === 'retail' && orderType === 'delivery' && freeShipping.enabled && (
+                  <p style={{ fontSize: '0.78rem', color: '#059669', fontWeight: 700, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Truck size={13} /> {freeShipping.note}{freeShipping.minAmount > 0 ? ` (Min. order ${fmt(freeShipping.minAmount)})` : ''}
+                  </p>
+                )}
+                {orderMode === 'wholesale' && (
+                  <p style={{ fontSize: '0.78rem', color: 'var(--red)', fontWeight: 700, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Info size={13} /> Min. 10 kg for wholesale orders.
+                  </p>
+                )}
+              </>
             )}
 
-            <button className="btn-place-order" onClick={handlePlaceOrder}>
-              <MessageSquare size={18} />
-              Place Order via Messenger
-            </button>
+            {/* Wizard navigation */}
+            <div className="checkout-nav">
+              {checkoutStep > 1 && (
+                <button className="btn-checkout-back" onClick={() => setCheckoutStep(s => Math.max(1, s - 1))}>
+                  <ArrowLeft size={15} /> Back
+                </button>
+              )}
+              {checkoutStep < 4 ? (
+                <button className="btn-checkout-next" onClick={handleCheckoutNext}>
+                  Continue <ChevronRight size={16} />
+                </button>
+              ) : (
+                <button className="btn-place-order" onClick={handlePlaceOrder}>
+                  <MessageSquare size={18} />
+                  Place Order via Messenger
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
