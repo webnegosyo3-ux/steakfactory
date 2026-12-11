@@ -68,24 +68,6 @@ const Login = () => {
                 }} />
 
                 <div style={{ position: 'relative', zIndex: 1, textAlign: 'center', color: '#fff' }}>
-                    {/* Logo */}
-                    <div style={{
-                        background: 'rgba(255,255,255,0.1)',
-                        backdropFilter: 'blur(12px)',
-                        padding: 24,
-                        borderRadius: 36,
-                        display: 'inline-block',
-                        marginBottom: 32,
-                        border: '1px solid rgba(255,255,255,0.2)',
-                    }}>
-                        <img
-                            src="/logo.png"
-                            alt="Steak Factory"
-                            style={{ height: 110, display: 'block', borderRadius: '16px', border: '3px solid #F59E0B' }}
-                            onError={e => { e.target.src = '/logo.jpg'; }}
-                        />
-                    </div>
-
                     <h1 style={{
                         fontFamily: "'Outfit', sans-serif",
                         fontSize: 'clamp(2rem,4vw,3rem)',

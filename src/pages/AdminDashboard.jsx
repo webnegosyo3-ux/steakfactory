@@ -84,7 +84,7 @@ const playOrderRingtone = () => {
 const STEAK_FACTORY_DEFAULTS = {
     manual_status: 'auto',
     open_time: '08:00',
-    close_time: '19:00',
+    close_time: '23:00',
     store_name: 'Steak Factory',
     address: 'Caltex Road, Banaba South, Batangas City',
     contact: '09947246294 / 09949314800',

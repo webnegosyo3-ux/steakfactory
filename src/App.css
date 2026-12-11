@@ -125,18 +125,6 @@
   justify-content: center;
   border: 2px solid var(--red-dark);
 }
-  background: var(--red);
-  color: #fff;
-  font-size: 0.7rem;
-  font-weight: 900;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-left: 2px;
-}
 
 /* â”€â”€ Landing Hero (Step 1) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .landing-hero {
@@ -148,7 +136,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 160px 20px 20px;
+  padding: 40px 20px 20px;
   position: relative;
   overflow: hidden;
 }
@@ -450,13 +438,19 @@
     align-items: center;
     text-align: center;
   }
+  /* Mobile order: hero image (top) → order button → text (bottom) */
   .landing-right {
     display: block;
     width: 100%;
+    order: -1;
+  }
+  .landing-left .btn-view-catalog {
+    order: -1;
+    margin-bottom: 20px;
   }
   .hero-slideshow {
     aspect-ratio: auto;
-    height: clamp(175px, 28dvh, 245px);
+    height: clamp(210px, 34dvh, 300px);
     border-radius: 18px;
   }
   .hero-slide-nav {

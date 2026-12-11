@@ -41,7 +41,7 @@ const ORDER_MODES = {
   wholesale: {
     label: 'ORDER WHOLESALE',
     desc: 'Supply-grade cuts for restaurants, hotels and meat shops.',
-    note: 'Minimum order: 10 kg',
+    note: 'Minimum order: 20 kg',
     icon: <Truck size={28} />,
   },
 };
@@ -51,6 +51,13 @@ const fmt = (n) => `₱${Number(n).toLocaleString('en-PH', { minimumFractionDigi
 
 // Cash methods (Cash on Delivery) don't require a payment reference number.
 const isCashPaymentName = (name) => /cash|cod/i.test(name || '');
+
+// Fallback QR image for e-wallet payments that have no uploaded QR code.
+const paymentQrSrc = (pay) => {
+  if (pay?.qr_url) return pay.qr_url;
+  const data = `${pay?.name || 'Payment'}: ${pay?.account_number || ''}${pay?.account_name ? ` (${pay.account_name})` : ''}`;
+  return `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(data)}`;
+};
 
 const startCopy = (text) => {
   try {
@@ -114,7 +121,7 @@ export default function Home() {
     address: 'Caltex Road, Banaba South, Batangas City',
     contact: '09947246294 / 09949314800',
     open_time: '08:00',
-    close_time: '19:00',
+    close_time: '23:00',
     manual_status: 'auto',
   });
 
@@ -126,6 +133,61 @@ export default function Home() {
   });
 
   const catalogRef = useRef(null);
+
+  /* ── Draggable Messenger FAB ───────────────────────────── */
+  const messengerRef = useRef(null);
+  const messengerDragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, origLeft: 0, origTop: 0 });
+  const [messengerPos, setMessengerPos] = useState(() => {
+    try {
+      const saved = localStorage.getItem('messengerFabPos');
+      return saved ? JSON.parse(saved) : null;
+    } catch { return null; }
+  });
+  const messengerPosRef = useRef(messengerPos);
+
+  const handleMessengerDown = (e) => {
+    const el = messengerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    messengerDragRef.current = {
+      active: true, moved: false,
+      startX: e.clientX, startY: e.clientY,
+      origLeft: rect.left, origTop: rect.top,
+    };
+    try { el.setPointerCapture(e.pointerId); } catch {}
+  };
+
+  const handleMessengerMove = (e) => {
+    const d = messengerDragRef.current;
+    if (!d.active) return;
+    const dx = e.clientX - d.startX;
+    const dy = e.clientY - d.startY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) d.moved = true;
+    const el = messengerRef.current;
+    const w = el?.offsetWidth || 0;
+    const h = el?.offsetHeight || 0;
+    const left = Math.min(Math.max(d.origLeft + dx, 6), window.innerWidth - w - 6);
+    const top = Math.min(Math.max(d.origTop + dy, 6), window.innerHeight - h - 6);
+    const pos = { left, top };
+    messengerPosRef.current = pos;
+    setMessengerPos(pos);
+  };
+
+  const handleMessengerUp = (e) => {
+    const el = messengerRef.current;
+    messengerDragRef.current.active = false;
+    try { el?.releasePointerCapture(e.pointerId); } catch {}
+    if (messengerDragRef.current.moved && messengerPosRef.current) {
+      try { localStorage.setItem('messengerFabPos', JSON.stringify(messengerPosRef.current)); } catch {}
+    }
+  };
+
+  const handleMessengerClick = (e) => {
+    if (messengerDragRef.current.moved) {
+      e.preventDefault();
+      messengerDragRef.current.moved = false;
+    }
+  };
 
   /* ── Track visit ───────────────────────────────────────── */
   useEffect(() => { recordStoreVisit(); }, []);
@@ -302,7 +364,10 @@ Thank you!`;
       if (orderType === 'delivery' && !customer.address) { alert('Please enter your delivery address.'); return; }
       if (orderType === 'pickup' && !customer.pickup_time) { alert('Please enter your preferred pickup time.'); return; }
     }
-    if (checkoutStep === 3 && !paymentMethod) { alert('Please select a payment method.'); return; }
+    if (checkoutStep === 3) {
+      if (!paymentMethod) { alert('Please select a payment method.'); return; }
+      if (needsReference && !customer.reference.trim()) { alert('Please enter your payment reference number.'); return; }
+    }
     setCheckoutStep(s => Math.min(4, s + 1));
   };
 
@@ -365,11 +430,20 @@ Thank you!`;
     <div style={step === STEPS.LANDING ? { background: '#C41010', minHeight: '100dvh', overflowX: 'hidden' } : undefined}>
       {/* ── Floating Messenger Chat Button ────────────────── */}
       <a
+        ref={messengerRef}
         href={`https://m.me/${MESSENGER_PAGE_ID}`}
         target="_blank"
         rel="noreferrer"
         className={`messenger-fab${cartCount > 0 && step === STEPS.CATALOG ? ' above-cart-bar' : ''}`}
-        title="Chat with us on Messenger"
+        title="Chat with us on Messenger (drag to move)"
+        onPointerDown={handleMessengerDown}
+        onPointerMove={handleMessengerMove}
+        onPointerUp={handleMessengerUp}
+        onPointerCancel={handleMessengerUp}
+        onClick={handleMessengerClick}
+        style={messengerPos
+          ? { left: messengerPos.left, top: messengerPos.top, right: 'auto', bottom: 'auto', touchAction: 'none', cursor: 'grab' }
+          : { touchAction: 'none', cursor: 'grab' }}
       >
         {/* Official Messenger gradient logo */}
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="28" height="28">
@@ -389,15 +463,15 @@ Thank you!`;
         </svg>
         <span className="messenger-fab-label">Customer Service</span>
       </a>
-      {/* ── Global Header (hidden on landing) ─────────────── */}
-      {step !== STEPS.LANDING && step !== STEPS.RECEIPT && step !== STEPS.ORDER_TYPE && (
+      {/* ── Global Header ─────────────────────────────────── */}
+      {step !== STEPS.RECEIPT && step !== STEPS.ORDER_TYPE && (
         <header className="app-header">
           {/* Wholesale minimum announcement bar */}
           {orderMode === 'wholesale' && (
             <div className="header-announcement">
               <Info size={16} />
               <span>
-                Wholesale orders require a minimum of <strong>10 kg</strong> per order.
+                Wholesale orders require a minimum of <strong>20 kg</strong> per order.
               </span>
             </div>
           )}
@@ -965,23 +1039,30 @@ Thank you!`;
                   ))}
                 </div>
 
-                {selectedPayment?.qr_url && (
+                {selectedPayment && !isCashPaymentName(selectedPayment.name) && (
                   <div style={{ textAlign: 'center', marginTop: 14 }}>
                     <img
-                      src={selectedPayment.qr_url}
+                      src={paymentQrSrc(selectedPayment)}
                       alt={`${selectedPayment.name} QR code`}
-                      style={{ width: 180, height: 180, objectFit: 'contain', borderRadius: 12, border: '1px solid #F0E8E4', background: '#fff', padding: 8 }}
+                      style={{ width: 200, height: 200, objectFit: 'contain', borderRadius: 12, border: '1px solid #F0E8E4', background: '#fff', padding: 8 }}
                       onError={e => { e.currentTarget.style.display = 'none'; }}
                     />
                     {selectedPayment.account_number && selectedPayment.account_number !== 'N/A' && (
-                      <p style={{ fontSize: '0.82rem', fontWeight: 700, marginTop: 8 }}>{selectedPayment.account_number}</p>
+                      <p style={{ fontSize: '0.92rem', fontWeight: 800, marginTop: 8 }}>{selectedPayment.account_number}</p>
                     )}
                     {selectedPayment.account_name && (
                       <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{selectedPayment.account_name}</p>
                     )}
-                    <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 6 }}>
-                      Scan to pay, then enter your reference number on the next step.
+                    <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '8px 0 10px' }}>
+                      Scan the QR code to pay, then enter your reference number below.
                     </p>
+                    <input
+                      className="form-input"
+                      placeholder="Payment Reference Number *"
+                      value={customer.reference}
+                      onChange={e => setCustomer(p => ({ ...p, reference: e.target.value }))}
+                      style={{ textAlign: 'center' }}
+                    />
                   </div>
                 )}
                 {selectedPayment && isCashPaymentName(selectedPayment.name) && (
@@ -992,20 +1073,19 @@ Thank you!`;
               </>
             )}
 
-            {/* STEP 4 — Reference Number + Order Summary */}
+            {/* STEP 4 — Order Summary */}
             {checkoutStep === 4 && (
               <>
-                <p className="checkout-section-label">{needsReference ? 'Payment Reference Number' : 'Reference Number (optional)'}</p>
+                <p className="checkout-section-label">
+                  {needsReference ? 'Payment Reference Number' : 'Payment'}
+                </p>
                 {needsReference ? (
-                  <input
-                    className="form-input"
-                    placeholder="e.g. 0123456789012 *"
-                    value={customer.reference}
-                    onChange={e => setCustomer(p => ({ ...p, reference: e.target.value }))}
-                  />
+                  <p style={{ fontSize: '0.85rem', margin: '0 0 4px' }}>
+                    {customer.reference.trim() || '—'}
+                  </p>
                 ) : (
                   <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                    Not required for Cash on Delivery.
+                    Cash on Delivery — no reference number needed.
                   </p>
                 )}
 
@@ -1031,7 +1111,7 @@ Thank you!`;
                 )}
                 {orderMode === 'wholesale' && (
                   <p style={{ fontSize: '0.78rem', color: 'var(--red)', fontWeight: 700, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Info size={13} /> Min. 10 kg for wholesale orders.
+                    <Info size={13} /> Min. 20 kg for wholesale orders.
                   </p>
                 )}
               </>

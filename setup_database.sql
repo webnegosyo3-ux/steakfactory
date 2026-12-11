@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS store_settings (
     logo_url TEXT DEFAULT '/logo.png',
     banner_images JSONB DEFAULT '[]',
     open_time TIME DEFAULT '08:00',
-    close_time TIME DEFAULT '20:00',
+    close_time TIME DEFAULT '23:00',
     manual_status TEXT DEFAULT 'auto',
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );

@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS store_settings (
     logo_url TEXT DEFAULT '/chilled-frozen-logo.png',
     banner_images JSONB DEFAULT '[]',
     open_time TIME DEFAULT '08:00',
-    close_time TIME DEFAULT '19:00',
+    close_time TIME DEFAULT '23:00',
     manual_status TEXT DEFAULT 'auto',
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
@@ -101,7 +101,7 @@ VALUES (
     'Caltex Road, Banaba South, Batangas City',
     '09947246294 / 09949314800',
     '08:00',
-    '19:00',
+    '23:00',
     'auto'
 )
 ON CONFLICT DO NOTHING;

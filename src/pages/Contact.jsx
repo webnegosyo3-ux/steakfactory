@@ -9,7 +9,7 @@ const Contact = () => {
         address: 'Caltex Road, Banaba South, Batangas City',
         contact: '09947246294 / 09949314800',
         open_time: '08:00',
-        close_time: '19:00',
+        close_time: '23:00',
         logo_url: '/logo.png'
     });
 
