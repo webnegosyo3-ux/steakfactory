@@ -1877,45 +1877,62 @@
 }
 
 /* ── Admin Dashboard — mobile layout ─────────────────────── */
+/* Mobile back-bar (hidden on desktop) */
+.admin-mobile-topbar { display: none; }
+
+/* Mobile sections hub (hero screen) */
+.admin-mobile-hub {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
 @media (max-width: 900px) {
   .admin-shell {
     flex-direction: column !important;
   }
+  /* Sidebar is replaced by the mobile sections hub + back bar */
   .admin-sidebar {
-    position: static !important;
-    width: 100% !important;
-    height: auto !important;
-    padding: 16px !important;
-    box-shadow: 0 4px 16px rgba(0,0,0,0.2) !important;
+    display: none !important;
   }
-  .admin-sidebar > div > div:first-child {
-    margin-bottom: 14px !important;
-  }
-  .admin-sidebar nav {
-    flex-direction: row !important;
-    overflow-x: auto !important;
-    gap: 8px !important;
-    padding-bottom: 4px;
-    -webkit-overflow-scrolling: touch;
-  }
-  .admin-sidebar nav button {
-    width: auto !important;
-    flex: 0 0 auto !important;
-    white-space: nowrap;
-  }
-  .admin-sidebar > button {
-    width: 100% !important;
-    justify-content: center !important;
-    margin-top: 14px;
+  .admin-mobile-topbar {
+    display: flex !important;
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: linear-gradient(160deg, #C41010 0%, #9B0C0C 100%);
+    padding: 12px 14px;
+    border-radius: 14px;
+    margin-bottom: 14px;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.18);
   }
   .admin-main {
     margin-left: 0 !important;
     max-width: 100% !important;
-    padding: 16px !important;
+    padding: 14px !important;
     overflow-x: auto;
+  }
+  .admin-main > header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 16px 18px !important;
+    margin-bottom: 18px !important;
+  }
+  .admin-main > header > div:last-child {
+    flex-wrap: wrap;
   }
   .admin-main table {
     min-width: 640px;
+  }
+  /* Analytics: stack the chart and the order-status panel on phones */
+  .analytics-charts {
+    grid-template-columns: 1fr !important;
+  }
+  .analytics-chart {
+    height: 160px !important;
   }
 }
 

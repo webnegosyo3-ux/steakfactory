@@ -31,13 +31,13 @@ import {
     AlertTriangle,
     Bell,
     Minus,
-    ExternalLink,
     BarChart2,
     TrendingUp,
     DollarSign,
     Activity,
     Users,
-    Eye
+    Eye,
+    ArrowLeft
 } from 'lucide-react';
 import { categories as initialCategories, menuItems as initialItems } from '../data/MenuData';
 
@@ -98,15 +98,40 @@ const STEAK_FACTORY_DEFAULTS = {
 const RETAIL_CATEGORY_NAME = 'Order Retail';
 const WHOLESALE_CATEGORY_NAME = 'Order Wholesale';
 
+/* ── Mobile hub cards — one per admin section ── */
+const ADMIN_SECTIONS = [
+    { key: 'menu', label: 'Menu Management', desc: 'Products, prices & descriptions', icon: <Utensils size={22} /> },
+    { key: 'orders', label: 'Orders History', desc: 'Track & manage customer orders', icon: <ShoppingBag size={22} /> },
+    { key: 'analytics', label: 'Sales Analytics', desc: 'Revenue, visits & conversion', icon: <BarChart2 size={22} /> },
+    { key: 'orderTypes', label: 'Order Types', desc: 'Delivery & pickup options', icon: <Truck size={22} /> },
+    { key: 'payment', label: 'Payment Methods', desc: 'GCash, Maya & cash on delivery', icon: <CreditCard size={22} /> },
+    { key: 'settings', label: 'General Settings', desc: 'Store info & hero images', icon: <Settings size={22} /> }
+];
+
 const AdminDashboard = () => {
     const navigate = useNavigate();
     const [activeTab, setActiveTab] = useState('orders'); // categories, orders, orderTypes, payment, settings
-    
+
+    // Mobile: show the section hub (hero) first, then the chosen section as a full "next page".
+    const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches);
+    const [mobileHub, setMobileHub] = useState(true);
+
+    useEffect(() => {
+        const mq = window.matchMedia('(max-width: 900px)');
+        const handle = (e) => {
+            setIsMobile(e.matches);
+            if (!e.matches) setMobileHub(true); // reset when back on desktop
+        };
+        mq.addEventListener('change', handle);
+        return () => mq.removeEventListener('change', handle);
+    }, []);
+
     // Safe tab switching with validation
     const switchTab = (tabName) => {
         const validTabs = ['menu', 'orders', 'orderTypes', 'payment', 'settings', 'analytics'];
         if (validTabs.includes(tabName)) {
             setActiveTab(tabName);
+            if (isMobile) setMobileHub(false);
             console.log(`Switched to tab: ${tabName}`);
         } else {
             console.error(`Invalid tab: ${tabName}`);
@@ -634,6 +659,7 @@ const AdminDashboard = () => {
             
             const itemData = {
                 name,
+                description: formData.get('description')?.trim() || null,
                 price,
                 promo_price: promoPrice,
                 category_id: orderTypeId,
@@ -919,6 +945,17 @@ const AdminDashboard = () => {
                                 <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, marginBottom: '6px', color: '#334155' }}>Promo Price (₱ - Optional)</label>
                                 <input name="promoPrice" type="number" step="0.01" defaultValue={editingItem.promo_price || ''} placeholder="Discount price" style={inputStyle} />
                             </div>
+                        </div>
+
+                        <div>
+                            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, marginBottom: '6px', color: '#334155' }}>Description</label>
+                            <textarea
+                                name="description"
+                                defaultValue={editingItem.description || ''}
+                                placeholder="e.g. 500g per pack only (approx. 1 cut)."
+                                rows={3}
+                                style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }}
+                            />
                         </div>
 
                         {/* Add-ons Section */}
@@ -1898,6 +1935,71 @@ const AdminDashboard = () => {
     };
 
     // 
+    // MOBILE HERO HUB - section categories, each opens as a full "next page" on phones
+    // 
+    if (isMobile && mobileHub) {
+        const pendingOrders = orders.filter(o => o.status === 'Pending').length;
+        return (
+            <div className="admin-mobile-hub" style={{ background: 'linear-gradient(165deg, #C41010 0%, #B50E0E 45%, #860A0A 100%)', fontFamily: 'Outfit, sans-serif', display: 'flex', flexDirection: 'column', padding: '26px 20px 22px' }}>
+                {orderAlarm && (
+                    <div style={{ background: '#DC2626', color: 'white', padding: '12px 18px', borderRadius: '14px', marginBottom: '16px', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        <Bell size={18} />
+                        <span style={{ flex: 1 }}>New order received!</span>
+                        <button type="button" onClick={stopOrderAlarm} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'white', color: '#DC2626', border: 'none', borderRadius: '10px', padding: '6px 14px', fontWeight: 900, fontSize: '0.82rem', cursor: 'pointer' }}>
+                            <X size={14} /> Stop
+                        </button>
+                    </div>
+                )}
+                {message && (
+                    <div style={{ background: /error|could not|not saved|not to the database|not from the database/i.test(message) ? '#ef4444' : '#B91C1C', color: 'white', padding: '12px 18px', borderRadius: '14px', marginBottom: '16px', fontWeight: 800 }}>
+                        {message}
+                    </div>
+                )}
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '24px' }}>
+                    <img src={storeSettings.logo_url || '/logo.png'} alt="Logo" style={{ height: '52px', width: '52px', borderRadius: '12px', border: '2px solid #F59E0B', background: 'white', objectFit: 'cover' }} onError={(e) => { e.currentTarget.src = '/logo.png'; }} />
+                    <div>
+                        <div style={{ fontSize: '1.4rem', fontWeight: 900, color: '#fff', lineHeight: 1.1 }}>Steak Factory</div>
+                        <span style={{ fontSize: '0.72rem', color: '#F59E0B', textTransform: 'uppercase', letterSpacing: '1.5px', fontWeight: 700 }}>Admin Portal</span>
+                    </div>
+                </div>
+
+                <div style={{ color: 'rgba(255,255,255,0.8)', fontSize: '0.88rem', fontWeight: 700, marginBottom: '14px' }}>
+                    Tap a section to manage it
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px' }}>
+                    {ADMIN_SECTIONS.map(section => (
+                        <button
+                            key={section.key}
+                            type="button"
+                            onClick={() => { setActiveTab(section.key); setMobileHub(false); }}
+                            style={{ position: 'relative', background: 'rgba(255,255,255,0.10)', border: '1px solid rgba(255,255,255,0.18)', borderRadius: '18px', padding: '16px 14px', textAlign: 'left', color: '#fff', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '10px', minHeight: '118px', backdropFilter: 'blur(6px)' }}
+                        >
+                            <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: '#F59E0B', color: '#1C0505', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                {section.icon}
+                            </div>
+                            <div>
+                                <div style={{ fontSize: '0.92rem', fontWeight: 800, lineHeight: 1.15 }}>{section.label}</div>
+                                <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.7)', marginTop: '3px', lineHeight: 1.25 }}>{section.desc}</div>
+                            </div>
+                            {section.key === 'orders' && pendingOrders > 0 && (
+                                <span style={{ position: 'absolute', top: '12px', right: '12px', background: '#ef4444', color: '#fff', fontSize: '0.68rem', fontWeight: 900, padding: '2px 9px', borderRadius: '10px' }}>{pendingOrders}</span>
+                            )}
+                        </button>
+                    ))}
+                </div>
+
+                <div style={{ marginTop: 'auto', paddingTop: '26px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <button onClick={handleLogout} type="button" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', background: 'rgba(0,0,0,0.25)', border: '1px solid rgba(255,255,255,0.15)', color: 'white', padding: '13px 16px', borderRadius: '14px', cursor: 'pointer', fontWeight: 800, fontSize: '0.9rem' }}>
+                        <LogOut size={18} /> Sign Out Admin
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
+    // 
     // MAIN LAYOUT RENDER - STEAK FACTORY BRAND THEME
     // 
     return (
@@ -1989,6 +2091,16 @@ const AdminDashboard = () => {
 
             {/* Main Workspace Area */}
             <main className="admin-main" style={{ marginLeft: '260px', flex: 1, padding: '32px 40px', maxWidth: '1280px' }}>
+                {/* Mobile section top bar — back to the sections hub */}
+                <div className="admin-mobile-topbar">
+                    <button type="button" onClick={() => setMobileHub(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.25)', color: '#fff', borderRadius: '10px', padding: '8px 12px', fontWeight: 800, fontSize: '0.82rem', cursor: 'pointer' }}>
+                        <ArrowLeft size={16} /> All Sections
+                    </button>
+                    <span style={{ fontWeight: 900, fontSize: '0.95rem', color: '#fff' }}>
+                        {(ADMIN_SECTIONS.find(s => s.key === activeTab) || {}).label || 'Dashboard'}
+                    </span>
+                </div>
+
                 {/* New-order alarm — keeps ringing until stopped */}
                 {orderAlarm && (
                     <div style={{
@@ -2071,9 +2183,6 @@ const AdminDashboard = () => {
                         }}>
                             Steak Factory
                         </span>
-                        <a href="/" target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'linear-gradient(135deg,#DC2626 0%,#B91C1C 100%)', color: '#fff', textDecoration: 'none', padding: '8px 16px', borderRadius: '12px', fontSize: '0.82rem', fontWeight: 800 }}>
-                            <span>View Live Store</span> <ExternalLink size={14} />
-                        </a>
                     </div>
                 </header>
 
@@ -2203,6 +2312,9 @@ const SalesAnalytics = () => {
         }
     });
     const maxDailySale = Math.max(...Object.values(dailySales), 1);
+    // Thin out the x-axis labels so they never overlap on narrow (mobile) screens.
+    const dailySalesEntries = Object.entries(dailySales);
+    const chartLabelStep = Math.max(1, Math.ceil(dailySalesEntries.length / 8));
 
     // Top products
     const productCount = {};
@@ -2235,13 +2347,18 @@ const SalesAnalytics = () => {
         color: 'white',
         boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
         position: 'relative',
-        overflow: 'hidden'
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'flex-start',
+        minHeight: '116px',
+        minWidth: 0
     });
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
             {/* Date Range Filter */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', background: 'white', padding: '14px 20px', borderRadius: '16px', border: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', background: 'white', padding: '14px 20px', borderRadius: '16px', border: '1px solid #e2e8f0' }}>
                 <span style={{ fontWeight: 800, fontSize: '0.88rem', color: '#475569' }}>Date Range:</span>
                 {['7', '14', '30', '90'].map(d => (
                     <button
@@ -2265,29 +2382,29 @@ const SalesAnalytics = () => {
             </div>
 
             {/* Stats Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
                 <div style={statCardStyle('linear-gradient(135deg, #059669 0%, #10b981 100%)')}>
                     <div style={{ opacity: 0.12, position: 'absolute', right: -8, top: -8 }}><DollarSign size={80} /></div>
                     <div style={{ fontSize: '0.78rem', fontWeight: 700, opacity: 0.85, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Total Revenue</div>
-                    <div style={{ fontSize: '1.6rem', fontWeight: 900, marginTop: '6px' }}>₱{totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
+                    <div style={{ fontSize: 'clamp(1.2rem, 1.5vw, 1.6rem)', fontWeight: 900, marginTop: '6px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>₱{totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
                     <div style={{ fontSize: '0.75rem', marginTop: '4px', opacity: 0.8 }}>{completedOrders.length} completed orders</div>
                 </div>
                 <div style={statCardStyle('linear-gradient(135deg, #0284c7 0%, #38bdf8 100%)')}>
                     <div style={{ opacity: 0.12, position: 'absolute', right: -8, top: -8 }}><ShoppingBag size={80} /></div>
                     <div style={{ fontSize: '0.78rem', fontWeight: 700, opacity: 0.85, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Total Orders</div>
-                    <div style={{ fontSize: '1.6rem', fontWeight: 900, marginTop: '6px' }}>{filteredOrders.length}</div>
+                    <div style={{ fontSize: 'clamp(1.2rem, 1.5vw, 1.6rem)', fontWeight: 900, marginTop: '6px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{filteredOrders.length}</div>
                     <div style={{ fontSize: '0.75rem', marginTop: '4px', opacity: 0.8 }}>{pendingOrders.length} pending</div>
                 </div>
                 <div style={statCardStyle('linear-gradient(135deg, #7c3aed 0%, #a78bfa 100%)')}>
                     <div style={{ opacity: 0.12, position: 'absolute', right: -8, top: -8 }}><TrendingUp size={80} /></div>
                     <div style={{ fontSize: '0.78rem', fontWeight: 700, opacity: 0.85, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Avg Order Value</div>
-                    <div style={{ fontSize: '1.6rem', fontWeight: 900, marginTop: '6px' }}>₱{avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                    <div style={{ fontSize: 'clamp(1.2rem, 1.5vw, 1.6rem)', fontWeight: 900, marginTop: '6px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>₱{avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                     <div style={{ fontSize: '0.75rem', marginTop: '4px', opacity: 0.8 }}>{totalItems} items sold</div>
                 </div>
                 <div style={statCardStyle('linear-gradient(135deg, #dc2626 0%, #f87171 100%)')}>
                     <div style={{ opacity: 0.12, position: 'absolute', right: -8, top: -8 }}><Activity size={80} /></div>
                     <div style={{ fontSize: '0.78rem', fontWeight: 700, opacity: 0.85, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Cancelled</div>
-                    <div style={{ fontSize: '1.6rem', fontWeight: 900, marginTop: '6px' }}>{cancelledOrders.length}</div>
+                    <div style={{ fontSize: 'clamp(1.2rem, 1.5vw, 1.6rem)', fontWeight: 900, marginTop: '6px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{cancelledOrders.length}</div>
                     <div style={{ fontSize: '0.75rem', marginTop: '4px', opacity: 0.8 }}>
                         {filteredOrders.length > 0 ? ((cancelledOrders.length / filteredOrders.length) * 100).toFixed(1) : 0}% rate
                     </div>
@@ -2341,32 +2458,34 @@ const SalesAnalytics = () => {
             </div>
 
             {/* Charts Row */}
-            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '20px' }}>
+            <div className="analytics-charts" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', gap: '20px', alignItems: 'start' }}>
                 {/* Daily Sales Bar Chart */}
-                <div style={{ background: 'white', borderRadius: '20px', padding: '24px', border: '1px solid #e2e8f0', boxShadow: '0 4px 15px rgba(0,0,0,0.04)' }}>
+                <div style={{ background: 'white', borderRadius: '20px', padding: '24px', border: '1px solid #e2e8f0', boxShadow: '0 4px 15px rgba(0,0,0,0.04)', minWidth: 0 }}>
                     <h3 style={{ margin: '0 0 20px', fontSize: '1rem', fontWeight: 900, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
                         Daily Sales Revenue
                     </h3>
-                    <div style={{ display: 'flex', alignItems: 'flex-end', gap: '3px', height: '200px', padding: '0 4px' }}>
-                        {Object.entries(dailySales).map(([day, amount]) => (
-                            <div key={day} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', height: '100%', justifyContent: 'flex-end' }}>
-                                <div
-                                    style={{
-                                        width: '100%',
-                                        maxWidth: '32px',
-                                        height: `${Math.max((amount / maxDailySale) * 100, 2)}%`,
-                                        background: amount > 0 
-                                            ? 'linear-gradient(180deg, #059669 0%, #10b981 100%)' 
-                                            : '#e2e8f0',
-                                        borderRadius: '6px 6px 2px 2px',
-                                        transition: 'height 0.5s ease',
-                                        minHeight: '4px',
-                                        position: 'relative'
-                                    }}
-                                    title={`${day}: ₱${amount.toLocaleString()}`}
-                                />
-                                <span style={{ fontSize: '0.55rem', color: '#94a3b8', fontWeight: 700, transform: 'rotate(-45deg)', transformOrigin: 'center', whiteSpace: 'nowrap' }}>
-                                    {day}
+                    <div className="analytics-chart" style={{ display: 'flex', alignItems: 'flex-end', gap: '3px', height: '200px', padding: '0 4px 16px' }}>
+                        {dailySalesEntries.map(([day, amount], idx) => (
+                            <div key={day} style={{ flex: 1, minWidth: 0, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                                <div style={{ flex: 1, width: '100%', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+                                    <div
+                                        style={{
+                                            width: '100%',
+                                            maxWidth: '32px',
+                                            height: `${Math.max((amount / maxDailySale) * 100, 2)}%`,
+                                            background: amount > 0 
+                                                ? 'linear-gradient(180deg, #059669 0%, #10b981 100%)' 
+                                                : '#e2e8f0',
+                                            borderRadius: '6px 6px 2px 2px',
+                                            transition: 'height 0.5s ease',
+                                            minHeight: '4px',
+                                            position: 'relative'
+                                        }}
+                                        title={`${day}: ₱${amount.toLocaleString()}`}
+                                    />
+                                </div>
+                                <span style={{ height: '12px', fontSize: '0.55rem', color: '#94a3b8', fontWeight: 700, transform: 'rotate(-45deg)', transformOrigin: 'center', whiteSpace: 'nowrap' }}>
+                                    {idx % chartLabelStep === 0 ? day : ''}
                                 </span>
                             </div>
                         ))}
@@ -2374,7 +2493,7 @@ const SalesAnalytics = () => {
                 </div>
 
                 {/* Order Status Distribution */}
-                <div style={{ background: 'white', borderRadius: '20px', padding: '24px', border: '1px solid #e2e8f0', boxShadow: '0 4px 15px rgba(0,0,0,0.04)' }}>
+                <div style={{ background: 'white', borderRadius: '20px', padding: '24px', border: '1px solid #e2e8f0', boxShadow: '0 4px 15px rgba(0,0,0,0.04)', minWidth: 0 }}>
                     <h3 style={{ margin: '0 0 20px', fontSize: '1rem', fontWeight: 900, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
                         Order Status
                     </h3>
@@ -2406,9 +2525,9 @@ const SalesAnalytics = () => {
                     <h4 style={{ margin: '24px 0 12px', fontSize: '0.88rem', fontWeight: 800, color: '#475569' }}>By Order Type</h4>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                         {Object.entries(orderTypeCount).map(([type, count]) => (
-                            <div key={type} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: '#f8fafc', borderRadius: '10px' }}>
-                                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#334155', textTransform: 'capitalize' }}>{type}</span>
-                                <span style={{ background: '#1C0505', color: '#F59E0B', padding: '2px 10px', borderRadius: '8px', fontSize: '0.75rem', fontWeight: 900 }}>{count}</span>
+                            <div key={type} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '8px 12px', background: '#f8fafc', borderRadius: '10px' }}>
+                                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#334155', textTransform: 'capitalize', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{type}</span>
+                                <span style={{ background: '#1C0505', color: '#F59E0B', padding: '2px 10px', borderRadius: '8px', fontSize: '0.75rem', fontWeight: 900, flexShrink: 0 }}>{count}</span>
                             </div>
                         ))}
                     </div>

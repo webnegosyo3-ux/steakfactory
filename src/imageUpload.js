@@ -11,7 +11,7 @@ const BUCKET = 'products';
 // converted to JPEG and must be under MAX_UPLOAD_MB.
 export const MAX_UPLOAD_MB = 5;
 export const IMAGE_SPECS = {
-    products:      { width: 800,  height: 800,  quality: 0.8,  label: '800 × 800 px' },
+    products:      { width: 600,  height: 600,  quality: 0.6,  label: '600 × 600 px' },
     'qr-codes':    { width: 700,  height: 700,  quality: 0.9,  label: '700 × 700 px' },
     logos:         { width: 512,  height: 512,  quality: 0.9,  label: '512 × 512 px' },
     'hero-slides': { width: 1400, height: 875,  quality: 0.85, label: '1400 × 875 px' },
