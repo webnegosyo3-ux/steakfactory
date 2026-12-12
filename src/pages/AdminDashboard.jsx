@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { safeSetCache } from '../storageCache';
-import { uploadImage } from '../imageUpload';
+import { uploadImage, MAX_UPLOAD_MB, IMAGE_SPECS } from '../imageUpload';
+import { loadDeliveryConfig, saveDeliveryConfig, DELIVERY_REGIONS, DEFAULT_DELIVERY_CONFIG } from '../deliveryDistance';
 import {
     LayoutDashboard,
     LogOut,
@@ -374,6 +375,19 @@ const AdminDashboard = () => {
         };
         fetchAdminData();
     }, []);
+
+    // Publish payment methods (including uploaded QR codes) into a public
+    // delivery_locations row so the customer checkout can read them. Runs again
+    // whenever the list changes, so an admin never has to "re-save" to publish.
+    useEffect(() => {
+        if (!paymentSettings?.length) return;
+        supabase
+            .from('delivery_locations')
+            .upsert([{ id: '__payments__', name: JSON.stringify(paymentSettings), charge: 0 }], { onConflict: 'id' })
+            .then(({ error }) => {
+                if (error) console.warn('Could not publish payment methods to the public store:', error.message);
+            });
+    }, [paymentSettings]);
 
     const showMessage = (msg) => {
         setMessage(msg);
@@ -985,10 +999,13 @@ const AdminDashboard = () => {
                                         setEditingItem(prev => ({ ...prev, image: url }));
                                     } catch (err) {
                                         console.error(err);
-                                        showMessage('Image upload failed (check the "products" storage bucket exists and is public)');
+                                        showMessage(`Image upload failed: ${err.message}`);
                                     }
                                 }} style={inputStyle} />
                             </div>
+                            <span style={{ display: 'block', fontSize: '0.75rem', color: '#64748b', marginTop: '6px' }}>
+                                Standard size: {IMAGE_SPECS.products.label} · Max {MAX_UPLOAD_MB}MB (JPG or PNG)
+                            </span>
                         </div>
 
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', background: '#f8fafc', padding: '12px', borderRadius: '10px' }}>
@@ -1132,16 +1149,66 @@ const AdminDashboard = () => {
     };
 
     const OrderTypeManager = () => {
-        const [isLocModalOpen, setIsLocModalOpen] = useState(false);
-        const [editingLoc, setEditingLoc] = useState(null);
-        const [locForm, setLocForm] = useState({ id: '', name: '', charge: 35 });
-        const [searchLoc, setSearchLoc] = useState('');
-
         // Free shipping delivery settings (moved here from Orders History)
         const [fsEnabled, setFsEnabled] = useState(freeShipping.enabled);
         const [fsNote, setFsNote] = useState(freeShipping.note);
         const [fsMinAmount, setFsMinAmount] = useState(String(freeShipping.minAmount ?? 0));
         const [savingFs, setSavingFs] = useState(false);
+
+        /* ── Region-based delivery config ─────────────────────── */
+        const [dcEnabled, setDcEnabled] = useState(false);
+        const [dcRegions, setDcRegions] = useState(() =>
+            DELIVERY_REGIONS.reduce((acc, r) => ({ ...acc, [r.id]: String(DEFAULT_DELIVERY_CONFIG.regions[r.id] ?? 0) }), {})
+        );
+        const [savingDc, setSavingDc] = useState(false);
+
+        useEffect(() => {
+            let alive = true;
+            loadDeliveryConfig().then(cfg => {
+                if (!alive) return;
+                setDcEnabled(!!cfg.enabled);
+                setDcRegions(DELIVERY_REGIONS.reduce(
+                    (acc, r) => ({ ...acc, [r.id]: String(cfg.regions?.[r.id] ?? 0) }), {}
+                ));
+            }).catch(() => {});
+            return () => { alive = false; };
+        }, []);
+
+        const handleSaveDeliveryConfig = async (e) => {
+            e.preventDefault();
+            setSavingDc(true);
+            const cfg = {
+                enabled: dcEnabled,
+                regions: DELIVERY_REGIONS.reduce(
+                    (acc, r) => ({ ...acc, [r.id]: Math.max(0, Number(dcRegions[r.id]) || 0) }), {}
+                ),
+            };
+            try {
+                await saveDeliveryConfig(cfg);
+                showMessage('Delivery settings saved!');
+            } catch (err) {
+                showMessage(`Saved on this device only: ${err.message}`);
+            } finally {
+                setSavingDc(false);
+            }
+        };
+
+        const handleSaveFreeShipping2 = null;
+
+        const addTier = () => {
+            setDcTiers(prev => {
+                const last = prev[prev.length - 1];
+                const nextKm = last ? (Number(last.km) || 0) + 2.5 : 2.5;
+                const nextFee = last ? Number(last.fee) || 0 : 150;
+                return [...prev, { km: String(nextKm), fee: String(nextFee) }];
+            });
+        };
+
+        const removeTier = (idx) => {
+            setDcTiers(prev => prev.filter((_, i) => i !== idx));
+        };
+
+
 
         const handleSaveFreeShipping = async (e) => {
             e.preventDefault();
@@ -1171,58 +1238,6 @@ const AdminDashboard = () => {
             }
         };
 
-        const handleSaveLocation = async (e) => {
-            e.preventDefault();
-            if (!locForm.name.trim()) return;
-
-            const newLoc = {
-                id: locForm.id || 'loc_' + Date.now(),
-                name: locForm.name.trim(),
-                charge: Number(locForm.charge) || 0
-            };
-
-            let updatedList = [];
-            if (editingLoc) {
-                updatedList = deliveryLocations.map(l => l.id === newLoc.id || l.name === newLoc.name ? newLoc : l);
-            } else {
-                updatedList = [...deliveryLocations, newLoc];
-            }
-
-            setDeliveryLocations(updatedList);
-            localStorage.setItem('deliveryLocations', JSON.stringify(updatedList));
-
-            const { error } = await supabase.from('delivery_locations').upsert([newLoc]);
-            if (error) {
-                showMessage(` Saved on this device only, not to the database: ${error.message}`);
-                setIsLocModalOpen(false);
-                return;
-            }
-
-            showMessage(editingLoc ? ` Delivery charge for ${newLoc.name} updated!` : ` Added delivery location ${newLoc.name}!`);
-            setIsLocModalOpen(false);
-        };
-
-        const handleDeleteLocation = async (id, name) => {
-            if (!window.confirm(`Delete delivery location "${name}"?`)) return;
-            const updated = deliveryLocations.filter(l => (l.id ? l.id !== id : l.name !== name));
-            setDeliveryLocations(updated);
-            localStorage.setItem('deliveryLocations', JSON.stringify(updated));
-
-            const { error } = id
-                ? await supabase.from('delivery_locations').delete().eq('id', id)
-                : await supabase.from('delivery_locations').delete().eq('name', name);
-            if (error) {
-                showMessage(` Removed on this device only, not from the database: ${error.message}`);
-                return;
-            }
-
-            showMessage(` Delivery location "${name}" removed.`);
-        };
-
-        const filteredLocations = deliveryLocations.filter(l =>
-            l.name.toLowerCase().includes(searchLoc.toLowerCase())
-        );
-
         return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
                 {/* Fulfillment Summary Cards */}
@@ -1245,7 +1260,7 @@ const AdminDashboard = () => {
                             <div style={{ background: '#B91C1C', color: 'white', borderRadius: '50%', padding: '10px', display: 'flex' }}><Truck size={22} /></div>
                             <div>
                                 <h4 style={{ margin: '0 0 2px', fontSize: '1.05rem', color: '#B91C1C', fontWeight: 900 }}>Delivery</h4>
-                                <span style={{ fontSize: '0.78rem', color: '#B91C1C', fontWeight: 700 }}> Active ({deliveryLocations.length} Barangay Rates)</span>
+                                <span style={{ fontSize: '0.78rem', color: '#B91C1C', fontWeight: 700 }}> {dcEnabled ? 'Active (Distance-based)' : 'Inactive (Distance-based)'}</span>
                             </div>
                         </div>
                     </div>
@@ -1338,167 +1353,128 @@ const AdminDashboard = () => {
                     </div>
                 </form>
 
-                {/* Delivery Location Rates Manager */}
-                <div style={{ background: 'white', padding: '28px', borderRadius: '20px', border: '1px solid #e2e8f0', boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '14px' }}>
-                        <div>
-                            <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
-                                 Barangay Delivery Rates
-                            </h3>
-                            <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: '0.85rem' }}>
-                                Customize delivery charges per location/barangay
-                            </p>
-                        </div>
+                {/* Distance-Based Delivery */}
+                <form
+                    onSubmit={handleSaveDeliveryConfig}
+                    style={{ background: 'white', padding: '28px', borderRadius: '20px', border: '1px solid #e2e8f0', boxShadow: '0 4px 20px rgba(0,0,0,0.03)', display: 'flex', flexDirection: 'column', gap: '18px' }}
+                >
+                    <div>
+                        <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
+                            Distance-Based Delivery
+                        </h3>
+                        <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: '0.85rem' }}>
+                            Charge a delivery fee based on how far the customer is from your store, measured along the road. Add a distance bracket for every rate you offer — a customer pays the fee of the smallest bracket that covers their road distance.
+                        </p>
+                    </div>
 
-                        <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    {/* Enable toggle */}
+                    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '14px 18px', cursor: 'pointer' }}>
+                        <span>
+                            <span style={{ display: 'block', fontWeight: 800, fontSize: '0.92rem', color: '#1C0505' }}>Enable distance-based delivery fee</span>
+                            <span style={{ display: 'block', fontSize: '0.78rem', color: '#64748b' }}>Set up your store location and pricing below, then turn this on to charge the fee at checkout.</span>
+                        </span>
+                        <input type="checkbox" checked={dcEnabled} onChange={(e) => setDcEnabled(e.target.checked)} style={{ width: '20px', height: '20px', accentColor: '#B91C1C', flexShrink: 0 }} />
+                    </label>
+
+                    {/* Store location + map */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                        <div>
+                            <span style={{ display: 'block', fontWeight: 800, fontSize: '0.92rem', color: '#1C0505' }}>Store location</span>
+                            <span style={{ display: 'block', fontSize: '0.78rem', color: '#64748b' }}>Set your store address — delivery distance is measured from this point.</span>
+                        </div>
+                        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                             <input
                                 type="text"
-                                placeholder="Search barangay..."
-                                value={searchLoc}
-                                onChange={(e) => setSearchLoc(e.target.value)}
-                                style={{ ...inputStyle, width: '200px', padding: '8px 14px' }}
+                                value={dcAddress}
+                                onChange={(e) => setDcAddress(e.target.value)}
+                                placeholder="e.g. Kapitan Luz Street, Poblacion, Lipa, Batangas"
+                                style={{ ...inputStyle, flex: 1, minWidth: '240px' }}
                             />
                             <button
-                                onClick={() => {
-                                    setEditingLoc(null);
-                                    setLocForm({ id: 'loc_' + Date.now(), name: '', charge: 35 });
-                                    setIsLocModalOpen(true);
-                                }}
-                                style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '8px',
-                                    background: '#1C0505',
-                                    color: '#F59E0B',
-                                    border: 'none',
-                                    padding: '10px 18px',
-                                    borderRadius: '12px',
-                                    fontWeight: 800,
-                                    fontSize: '0.85rem',
-                                    cursor: 'pointer'
-                                }}
+                                type="button"
+                                onClick={handlePinStore}
+                                disabled={dcGeocoding}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 18px', borderRadius: '12px', border: 'none', background: '#1C0505', color: '#F59E0B', fontWeight: 800, fontSize: '0.85rem', cursor: dcGeocoding ? 'wait' : 'pointer', whiteSpace: 'nowrap' }}
                             >
-                                <Plus size={16} /> Add Barangay Location
+                                <MapPin size={16} /> {dcGeocoding ? 'Locating…' : 'Pin on map'}
                             </button>
                         </div>
+                        <DeliveryMap lat={dcLat} lng={dcLng} onChange={({ lat, lng }) => { setDcLat(lat); setDcLng(lng); }} height={260} />
+                        <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                            Pinned at {Number(dcLat).toFixed(5)}, {Number(dcLng).toFixed(5)} — drag the pin or click the map to adjust.
+                        </span>
                     </div>
 
-                    {/* Table of Locations */}
-                    <div style={{ overflowX: 'auto' }}>
-                        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-                            <thead>
-                                <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0' }}>
-                                    <th style={{ padding: '14px 16px', fontWeight: 800, fontSize: '0.85rem', color: '#475569' }}>BARANGAY / LOCATION</th>
-                                    <th style={{ padding: '14px 16px', fontWeight: 800, fontSize: '0.85rem', color: '#475569' }}>DELIVERY FEE ()</th>
-                                    <th style={{ padding: '14px 16px', fontWeight: 800, fontSize: '0.85rem', color: '#475569', textAlign: 'right' }}>ACTIONS</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {filteredLocations.map((loc, idx) => (
-                                    <tr key={loc.id || loc.name || idx} style={{ borderBottom: '1px solid #f1f5f9', background: idx % 2 === 0 ? 'white' : '#fafafa' }}>
-                                        <td style={{ padding: '14px 16px', fontWeight: 700, color: '#1C0505', fontSize: '0.95rem' }}>
-                                             {loc.name}
-                                        </td>
-                                        <td style={{ padding: '14px 16px' }}>
-                                            <span style={{ background: 'rgba(185,28,28,0.08)', color: '#B91C1C', padding: '6px 14px', borderRadius: '20px', fontWeight: 800, fontSize: '0.9rem' }}>
-                                                {loc.charge}
-                                            </span>
-                                        </td>
-                                        <td style={{ padding: '14px 16px', textAlign: 'right' }}>
-                                            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                                                <button
-                                                    onClick={() => {
-                                                        setEditingLoc(loc);
-                                                        setLocForm({ id: loc.id || 'loc_' + Date.now(), name: loc.name, charge: loc.charge });
-                                                        setIsLocModalOpen(true);
-                                                    }}
-                                                    style={{ border: '1px solid #cbd5e1', background: 'white', padding: '6px 12px', borderRadius: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '4px' }}
-                                                >
-                                                    <Edit2 size={14} /> Edit Fee
-                                                </button>
-                                                <button
-                                                    onClick={() => handleDeleteLocation(loc.id, loc.name)}
-                                                    style={{ border: 'none', background: '#fee2e2', padding: '6px 10px', borderRadius: '8px', cursor: 'pointer' }}
-                                                    title="Delete Location"
-                                                >
-                                                    <Trash2 size={14} color="#ef4444" />
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                {/* MODAL FOR ADD/EDIT LOCATION */}
-                {isLocModalOpen && (
-                    <div style={{
-                        position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-                        background: 'rgba(0, 0, 0, 0.65)', backdropFilter: 'blur(4px)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '20px'
-                    }}>
-                        <div style={{
-                            background: 'white', borderRadius: '24px', maxWidth: '420px', width: '100%',
-                            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)', overflow: 'hidden'
-                        }}>
-                            <div style={{
-                                background: 'linear-gradient(160deg, #C41010 0%, #B50E0E 40%, #9B0C0C 100%)',
-                                color: 'white', padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center'
-                            }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                    <Truck color="#F59E0B" size={22} />
-                                    <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 900, color: 'white' }}>
-                                        {editingLoc ? `Edit Delivery Fee: ${editingLoc.name}` : 'Add New Delivery Barangay'}
-                                    </h3>
-                                </div>
-                                <button onClick={() => setIsLocModalOpen(false)} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', color: 'white', padding: '6px', borderRadius: '50%', cursor: 'pointer', display: 'flex' }}><X size={18} /></button>
-                            </div>
-
-                            <form onSubmit={handleSaveLocation} style={{ padding: '24px' }}>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                                    <div>
-                                        <label style={{ display: 'block', fontWeight: 800, fontSize: '0.82rem', marginBottom: '6px', color: '#334155' }}>
-                                            Barangay / Location Name *
-                                        </label>
-                                        <input
-                                            type="text"
-                                            placeholder="e.g. Poblacion, San Antonio"
-                                            value={locForm.name}
-                                            onChange={(e) => setLocForm({ ...locForm, name: e.target.value })}
-                                            required
-                                            style={inputStyle}
-                                        />
-                                    </div>
-                                    <div>
-                                        <label style={{ display: 'block', fontWeight: 800, fontSize: '0.82rem', marginBottom: '6px', color: '#334155' }}>
-                                            Delivery Charge Fee () *
-                                        </label>
-                                        <input
-                                            type="number"
-                                            min="0"
-                                            step="1"
-                                            placeholder="e.g. 35"
-                                            value={locForm.charge}
-                                            onChange={(e) => setLocForm({ ...locForm, charge: e.target.value })}
-                                            required
-                                            style={inputStyle}
-                                        />
-                                    </div>
-                                </div>
-
-                                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px', paddingTop: '16px', borderTop: '1px solid #e2e8f0' }}>
-                                    <button type="button" onClick={() => setIsLocModalOpen(false)} style={{ padding: '10px 18px', borderRadius: '10px', border: '1px solid #cbd5e1', background: 'white', fontWeight: 700, cursor: 'pointer' }}>Cancel</button>
-                                    <button type="submit" style={{ padding: '10px 22px', borderRadius: '10px', border: 'none', background: '#1C0505', color: '#F59E0B', fontWeight: 900, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}><Save size={16} /> Save Rate</button>
-                                </div>
-                            </form>
+                    {/* Delivery pricing tiers (editable) */}
+                    <div>
+                        <span style={{ display: 'block', fontWeight: 800, fontSize: '0.92rem', color: '#1C0505' }}>What customers pay (distance by road)</span>
+                        <span style={{ display: 'block', fontSize: '0.78rem', color: '#64748b', marginBottom: '12px' }}>
+                            Add the distance brackets and the fee for each. A customer pays the fee of the smallest bracket that covers their road distance.
+                        </span>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '10px', padding: '0 2px 6px', fontSize: '0.72rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                            <span>Distance (km)</span>
+                            <span>Fee (₱)</span>
+                            <span style={{ width: '38px' }} />
                         </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                            {dcTiers.map((tier, idx) => (
+                                <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '10px', alignItems: 'center' }}>
+                                    <input type="number" min="0" step="0.5" value={tier.km} onChange={(e) => updateTier(idx, 'km', e.target.value)} style={inputStyle} />
+                                    <input type="number" min="0" step="1" value={tier.fee} onChange={(e) => updateTier(idx, 'fee', e.target.value)} style={inputStyle} />
+                                    <button
+                                        type="button"
+                                        onClick={() => removeTier(idx)}
+                                        disabled={dcTiers.length <= 1}
+                                        title="Remove row"
+                                        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '38px', height: '38px', borderRadius: '10px', border: '1px solid #e2e8f0', background: 'white', color: '#B91C1C', cursor: dcTiers.length <= 1 ? 'not-allowed' : 'pointer', opacity: dcTiers.length <= 1 ? 0.4 : 1 }}
+                                    >
+                                        <Trash2 size={16} />
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={addTier}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', marginTop: '12px', padding: '9px 16px', borderRadius: '10px', border: '1px dashed #cbd5e1', background: '#f8fafc', color: '#334155', fontWeight: 800, fontSize: '0.82rem', cursor: 'pointer' }}
+                        >
+                            <Plus size={15} /> Add row
+                        </button>
+                        {(() => {
+                            const sorted = dcTiers
+                                .map(t => ({ km: Number(t.km) || 0 }))
+                                .filter(t => t.km > 0)
+                                .sort((a, b) => a.km - b.km);
+                            if (!sorted.length) return null;
+                            const maxKm = sorted[sorted.length - 1].km;
+                            return (
+                                <p style={{ margin: '12px 0 0', fontSize: '0.75rem', color: '#94a3b8' }}>
+                                    Orders beyond {maxKm} km are blocked at checkout.
+                                </p>
+                            );
+                        })()}
                     </div>
-                )}
+
+                    {/* Metro Manila free */}
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontWeight: 700, fontSize: '0.88rem', color: '#334155' }}>
+                        <input type="checkbox" checked={dcMetroFree} onChange={(e) => setDcMetroFree(e.target.checked)} style={{ width: '18px', height: '18px', accentColor: '#B91C1C' }} />
+                        Automatic free delivery for addresses within Metro Manila
+                    </label>
+
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <button type="submit" disabled={savingDc} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '12px 22px', borderRadius: '12px', border: 'none', background: '#1C0505', color: '#F59E0B', fontWeight: 900, fontSize: '0.9rem', cursor: savingDc ? 'not-allowed' : 'pointer' }}>
+                            <Save size={16} /> {savingDc ? 'Saving…' : 'Save Delivery Settings'}
+                        </button>
+                    </div>
+                </form>
             </div>
         );
     };
+
+    // Freeze this tab's component identity so a parent re-render (e.g. the toast
+    // raised by showMessage) doesn't remount the form and reset the pinned store
+    // location back to the last saved value.
+    const OrderTypeManagerTab = React.useRef(OrderTypeManager).current;
 
     const PaymentSettings = () => {
         const [isModalOpen, setIsModalOpen] = useState(false);
@@ -1559,26 +1535,16 @@ const AdminDashboard = () => {
             const file = e.target.files?.[0];
             if (!file) return;
 
-            // Validate file type and size
-            if (!file.type.startsWith('image/')) {
-                setUploadStatus(' Please select an image file.');
-                return;
-            }
-            if (file.size > 5 * 1024 * 1024) {
-                setUploadStatus(' Image must be under 5MB.');
-                return;
-            }
-
             setIsUploadingQR(true);
-            setUploadStatus('Reading image');
+            setUploadStatus('Reading image…');
 
             try {
-                const url = await uploadImage(file, 'qr-codes', { maxSize: 700, quality: 0.9 });
+                const url = await uploadImage(file, 'qr-codes');
                 setFormData(prev => ({ ...prev, qr_url: url }));
                 setUploadStatus('QR uploaded to cloud storage!');
             } catch (err) {
                 console.error(err);
-                setUploadStatus('Upload failed. Check the "products" storage bucket exists and is public.');
+                setUploadStatus(`Upload failed: ${err.message}`);
             } finally {
                 setIsUploadingQR(false);
             }
@@ -1852,7 +1818,7 @@ const AdminDashboard = () => {
                                                             <p style={{ margin: '6px 0 0', fontSize: '0.75rem', color: uploadStatus.startsWith('') ? '#ef4444' : '#B91C1C', fontWeight: 600 }}>{uploadStatus}</p>
                                                         )}
                                                         {!uploadStatus && (
-                                                            <p style={{ margin: '6px 0 0', fontSize: '0.72rem', color: '#94a3b8' }}>PNG or JPG. Shown to customers during checkout.</p>
+                                                            <p style={{ margin: '6px 0 0', fontSize: '0.72rem', color: '#94a3b8' }}>Standard size: {IMAGE_SPECS['qr-codes'].label} · Max {MAX_UPLOAD_MB}MB (PNG or JPG). Shown to customers during checkout.</p>
                                                         )}
                                                     </div>
                                                 </div>
@@ -1924,7 +1890,7 @@ const AdminDashboard = () => {
             try {
                 const urls = [];
                 for (const file of toAdd) {
-                    urls.push(await uploadImage(file, 'hero-slides', { maxSize: 1400, quality: 0.85 }));
+                    urls.push(await uploadImage(file, 'hero-slides'));
                 }
                 await persistStoreSettings({ banner_images: [...heroSlides, ...urls].slice(0, MAX_HERO_SLIDES) });
                 showMessage('Hero slides updated!');
@@ -1951,7 +1917,7 @@ const AdminDashboard = () => {
             if (!file) return;
             setLogoUploading(true);
             try {
-                const url = await uploadImage(file, 'logos', { maxSize: 512, quality: 0.9 });
+                const url = await uploadImage(file, 'logos');
                 await persistStoreSettings({ logo_url: url });
                 showMessage('Store logo updated!');
             } catch (err) {
@@ -2001,7 +1967,7 @@ const AdminDashboard = () => {
                                         </button>
                                     )}
                                 </div>
-                                <span style={{ fontSize: '0.75rem', color: '#64748b' }}>Square image works best (PNG or JPG).</span>
+                                <span style={{ fontSize: '0.75rem', color: '#64748b' }}>Standard size: {IMAGE_SPECS.logos.label} · Max {MAX_UPLOAD_MB}MB (PNG or JPG).</span>
                             </div>
                         </div>
 
@@ -2066,6 +2032,7 @@ const AdminDashboard = () => {
                         <div>
                             <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}> Hero Slides</h2>
                             <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#64748b' }}>Images shown on the landing page slideshow. Maximum of {MAX_HERO_SLIDES} images.</p>
+                            <p style={{ margin: '2px 0 0', fontSize: '0.75rem', color: '#94a3b8' }}>Standard size: {IMAGE_SPECS['hero-slides'].label} (16:10) · Max {MAX_UPLOAD_MB}MB each (JPG or PNG).</p>
                         </div>
                         <span style={{ fontWeight: 800, fontSize: '0.85rem', color: heroSlides.length >= MAX_HERO_SLIDES ? '#dc2626' : '#64748b', paddingTop: '6px' }}>
                             {heroSlides.length} / {MAX_HERO_SLIDES}
@@ -2299,7 +2266,7 @@ const AdminDashboard = () => {
                 {activeTab === 'menu' && <MenuManager />}
                 {activeTab === 'orders' && <OrderHistory />}
                 {activeTab === 'analytics' && <SalesAnalytics />}
-                {activeTab === 'orderTypes' && <OrderTypeManager />}
+                {activeTab === 'orderTypes' && <OrderTypeManagerTab />}
                 {activeTab === 'payment' && <PaymentSettings />}
                 {activeTab === 'settings' && <StoreGeneralSettings />}
             </main>

@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
-import { uploadImage } from '../imageUpload';
+import { uploadImage, MAX_UPLOAD_MB, IMAGE_SPECS } from '../imageUpload';
 import { safeSetCache } from '../storageCache';
 import { categories as initialCategories, menuItems as initialItems } from '../data/MenuData';
 import './Inventory.css';
@@ -1363,6 +1363,9 @@ const BatchModal = ({ item, categories, onSave, onClose }) => {
                   </div>
                   {imageStatus && (
                     <span style={{ fontSize: '0.8rem', color: imageStatus.startsWith('❌') ? '#dc2626' : '#475569' }}>{imageStatus}</span>
+                  )}
+                  {!imageStatus && (
+                    <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Standard size: {IMAGE_SPECS.products.label} · Max {MAX_UPLOAD_MB}MB (JPG or PNG).</span>
                   )}
                   <input
                     type="text"

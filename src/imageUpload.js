@@ -6,18 +6,35 @@ import { supabase } from './supabaseClient';
 
 const BUCKET = 'products';
 
-const resizeToJpeg = (file, maxSize = 640, quality = 0.75) => new Promise((resolve, reject) => {
+// ── Standard image specs (applied to every admin upload) ──────────────────────
+// Each upload is resized to the exact width/height below (cover-cropped, no distortion),
+// converted to JPEG and must be under MAX_UPLOAD_MB.
+export const MAX_UPLOAD_MB = 5;
+export const IMAGE_SPECS = {
+    products:      { width: 800,  height: 800,  quality: 0.8,  label: '800 × 800 px' },
+    'qr-codes':    { width: 700,  height: 700,  quality: 0.9,  label: '700 × 700 px' },
+    logos:         { width: 512,  height: 512,  quality: 0.9,  label: '512 × 512 px' },
+    'hero-slides': { width: 1400, height: 875,  quality: 0.85, label: '1400 × 875 px' },
+};
+
+// Resize/crop the image to the exact target size and encode it as JPEG.
+const resizeToJpeg = (file, { width = 640, height = 640, quality = 0.8 } = {}) => new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
         const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
+        canvas.width = width;
+        canvas.height = height;
         const ctx = canvas.getContext('2d');
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        ctx.fillRect(0, 0, width, height);
+        // Cover-crop the source so it fills the target box without distortion.
+        const scale = Math.max(width / img.width, height / img.height);
+        const sw = width / scale;
+        const sh = height / scale;
+        const sx = (img.width - sw) / 2;
+        const sy = (img.height - sh) / 2;
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, width, height);
         URL.revokeObjectURL(url);
         canvas.toBlob(b => (b ? resolve(b) : reject(new Error('Could not process image'))), 'image/jpeg', quality);
     };
@@ -36,10 +53,23 @@ export const optimizeImage = (url, width = 400) => {
     return url.replace('/upload/', `/upload/f_auto,q_auto,w_${width},c_limit/`);
 };
 
-// Resizes the image and uploads it (Cloudinary when configured, otherwise Supabase Storage).
-// Returns the public URL. Throws if the upload fails (no base64 fallback, on purpose).
+// Resizes the image to its standard size and uploads it (Cloudinary when configured, otherwise
+// Supabase Storage). Returns the public URL. Throws on invalid type/size or upload failure.
 export async function uploadImage(file, folder = 'products', opts = {}) {
-    const blob = await resizeToJpeg(file, opts.maxSize, opts.quality);
+    if (!file) throw new Error('No image selected.');
+    if (!file.type?.startsWith('image/')) throw new Error('Please choose a valid image file (JPG or PNG).');
+
+    const maxMB = opts.maxSizeMB ?? MAX_UPLOAD_MB;
+    if (file.size > maxMB * 1024 * 1024) {
+        throw new Error(`Image is too large (${(file.size / 1024 / 1024).toFixed(1)}MB). Maximum is ${maxMB}MB.`);
+    }
+
+    const spec = IMAGE_SPECS[folder] || {};
+    const blob = await resizeToJpeg(file, {
+        width: opts.width ?? spec.width ?? 640,
+        height: opts.height ?? spec.height ?? 640,
+        quality: opts.quality ?? spec.quality ?? 0.8,
+    });
 
     if (CLOUD && PRESET) {
         const form = new FormData();

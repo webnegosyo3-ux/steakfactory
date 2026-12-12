@@ -3,11 +3,12 @@ import {
   ShoppingBag, Plus, Minus, X, MessageSquare,
   MapPin, Phone, ChevronLeft, ChevronRight, Truck, Store,
   CheckCircle, Copy, ArrowLeft, Package, Users,
-  Info, Flame, Clock
+  Info, Flame, Clock, CreditCard, Wallet, ZoomIn
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { recordStoreVisit, markVisitOrdered } from '../visitTracking';
+import { loadDeliveryConfig, regionFee, DELIVERY_REGIONS } from '../deliveryDistance';
 
 /* ─── Messenger Page ID ───────────────────────────────────── */
 const MESSENGER_PAGE_ID = 'SteakSupplier';
@@ -45,6 +46,10 @@ const ORDER_MODES = {
     icon: <Truck size={28} />,
   },
 };
+
+/* Products uploaded in Admin are tagged with one of these order-type categories. */
+const RETAIL_CATEGORY_NAME = 'Order Retail';
+const WHOLESALE_CATEGORY_NAME = 'Order Wholesale';
 
 /* ─── Helpers ─────────────────────────────────────────────── */
 const fmt = (n) => `₱${Number(n).toLocaleString('en-PH', { minimumFractionDigits: 0 })}`;
@@ -84,6 +89,7 @@ export default function Home() {
 
   /* ── Data ──────────────────────────────────────────────── */
   const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
@@ -98,11 +104,13 @@ export default function Home() {
   const [paymentMethod, setPaymentMethod] = useState('');
   const [paymentSettings, setPaymentSettings] = useState([]);
   const [customer, setCustomer] = useState({
-    name: '', phone: '', address: '', landmark: '', pickup_time: '', reference: '',
+    name: '', phone: '', address: '', region: '', landmark: '', pickup_time: '', reference: '',
   });
 
   /* ── Checkout wizard (1: order type, 2: details, 3: payment, 4: reference) ── */
   const [checkoutStep, setCheckoutStep] = useState(1);
+  const [qrZoom, setQrZoom] = useState(false);
+  const [copiedField, setCopiedField] = useState('');
 
   /* ── Receipt ───────────────────────────────────────────── */
   const [sentOrder, setSentOrder] = useState(null);
@@ -131,6 +139,9 @@ export default function Home() {
     note: 'FREE DELIVERY around Metro Manila',
     minAmount: 0,
   });
+
+  /* ── Region-based delivery (editable in Admin) ── */
+  const [deliveryConfig, setDeliveryConfig] = useState(null);
 
   const catalogRef = useRef(null);
 
@@ -206,13 +217,16 @@ export default function Home() {
     const load = async () => {
       setIsLoading(true);
       try {
-        const [{ data: items }, { data: pays }, { data: settings }, { data: freeRow }] = await Promise.all([
+        const [{ data: items }, { data: pays }, { data: settings }, { data: freeRow }, { data: cats }, { data: payRow }] = await Promise.all([
           supabase.from('menu_items').select('*').order('sort_order', { ascending: true }),
           supabase.from('payment_settings').select('*').eq('is_active', true),
           supabase.from('store_settings').select('banner_images, logo_url, store_name, address, contact, open_time, close_time, manual_status').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
           supabase.from('delivery_locations').select('*').eq('id', '__free_shipping__').maybeSingle(),
+          supabase.from('categories').select('id, name'),
+          supabase.from('delivery_locations').select('name').eq('id', '__payments__').maybeSingle(),
         ]);
         if (items) setProducts(items);
+        if (cats) setCategories(cats);
         if (Array.isArray(settings?.banner_images) && settings.banner_images.length > 0) {
           setHeroSlides(settings.banner_images);
         }
@@ -236,11 +250,25 @@ export default function Home() {
             });
           } catch { /* ignore malformed config */ }
         }
-        if (pays && pays.length) setPaymentSettings(pays);
+        // Prefer the public payment mirror (holds uploaded QR codes), then the
+        // payment_settings table, then the built-in defaults.
+        let publicPays = null;
+        if (payRow?.name) {
+          try {
+            const parsed = JSON.parse(payRow.name);
+            if (Array.isArray(parsed)) {
+              const active = parsed.filter(p => p.is_active !== false);
+              if (active.length) publicPays = active;
+            }
+          } catch { /* ignore malformed config */ }
+        }
+        if (publicPays) setPaymentSettings(publicPays);
+        else if (pays && pays.length) setPaymentSettings(pays);
         else setPaymentSettings([
           { id: 'gcash', name: 'GCash', account_number: '', account_name: '' },
           { id: 'cod',   name: 'Cash on Delivery', account_number: '', account_name: '' },
         ]);
+        setDeliveryConfig(await loadDeliveryConfig());
       } finally {
         setIsLoading(false);
       }
@@ -253,6 +281,7 @@ export default function Home() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'delivery_locations' }, load)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'store_settings' }, load)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_settings' }, load)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, load)
       .subscribe();
     return () => supabase.removeChannel(ch);
   }, []);
@@ -261,8 +290,14 @@ export default function Home() {
   const cartCount = cart.reduce((s, i) => s + i.qty, 0);
   const cartSubtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
 
-  // Order Retail uses the fixed retail list; Order Wholesale uses the store menu.
-  const sourceProducts = orderMode === 'retail' ? RETAIL_ITEMS : products;
+  // Products uploaded in Admin carry an "Order Retail" / "Order Wholesale" category.
+  // Show only the ones matching the chosen order mode; keep the built-in list as a fallback.
+  const modeCategoryIds = categories
+    .filter(c => c.name === (orderMode === 'retail' ? RETAIL_CATEGORY_NAME : WHOLESALE_CATEGORY_NAME))
+    .map(c => c.id);
+  const sourceProducts = modeCategoryIds.length
+    ? products.filter(p => modeCategoryIds.includes(p.category_id))
+    : (orderMode === 'retail' ? RETAIL_ITEMS : products);
   const filteredProducts = sourceProducts.filter(p => {
     if (p.out_of_stock) return false;
     if (searchTerm && !p.name.toLowerCase().includes(searchTerm.toLowerCase())) return false;
@@ -275,6 +310,27 @@ export default function Home() {
     : [...paymentSettings, { id: 'cod', name: 'Cash on Delivery', account_number: 'N/A', account_name: 'Cash Payment' }];
   const selectedPayment = checkoutPayments.find(p => p.id === paymentMethod) || null;
   const needsReference = Boolean(selectedPayment) && !isCashPaymentName(selectedPayment.name);
+
+  // Default to the first e-wallet so the QR code shows as soon as the customer
+  // reaches the payment step (no need to tap a method first).
+  useEffect(() => {
+    if (paymentMethod) return;
+    const pick = checkoutPayments.find(p => !isCashPaymentName(p.name)) || checkoutPayments[0];
+    if (pick) setPaymentMethod(pick.id);
+  }, [paymentSettings, paymentMethod]);
+
+  // Copy a value (e.g. the GCash number) and briefly show a "Copied!" state.
+  const copyToClipboard = async (text, field) => {
+    const ok = await startCopy(String(text || ''));
+    if (!ok) return;
+    setCopiedField(field);
+    setTimeout(() => setCopiedField(''), 2000);
+  };
+
+  /* ── Region-based delivery fee (only when enabled & a region is chosen) ── */
+  const deliveryActive = orderType === 'delivery' && Boolean(deliveryConfig?.enabled);
+  const deliveryFee = deliveryActive ? regionFee(customer.region, deliveryConfig) : 0;
+  const orderTotal = cartSubtotal + deliveryFee;
 
   /* ── Store open/closed status (from General Settings) ──── */
   const toMinutes = (t) => {
@@ -336,10 +392,17 @@ export default function Home() {
     let details = `Name: ${customer.name}\nPhone: ${customer.phone}`;
     if (orderType === 'delivery') {
       details += `\nAddress: ${customer.address}`;
+      if (customer.region) {
+        const r = DELIVERY_REGIONS.find(x => x.id === customer.region);
+        if (r) details += `\nRegion: ${r.label}`;
+      }
       if (customer.landmark) details += `\nLandmark: ${customer.landmark}`;
     } else {
       details += `\nPickup Time: ${customer.pickup_time}`;
     }
+    const deliveryLine = deliveryActive
+      ? (deliveryFee > 0 ? `\nDelivery Fee: ${fmt(deliveryFee)}` : '\nDelivery: FREE')
+      : '';
     return `Hello! I would like to place an order 🥩
 
 Order Type: ${orderMode?.toUpperCase()} — ${orderType.toUpperCase()}
@@ -352,7 +415,8 @@ Items:
 ${lines.join('\n')}
 
 ${'─'.repeat(32)}
-TOTAL: ${fmt(cartSubtotal)}
+Subtotal: ${fmt(cartSubtotal)}${deliveryLine}
+TOTAL: ${fmt(orderTotal)}
 
 Thank you!`;
   };
@@ -362,6 +426,7 @@ Thank you!`;
     if (checkoutStep === 2) {
       if (!customer.name || !customer.phone) { alert('Please fill in your Name and Phone.'); return; }
       if (orderType === 'delivery' && !customer.address) { alert('Please enter your delivery address.'); return; }
+      if (orderType === 'delivery' && deliveryActive && !customer.region) { alert('Please select your delivery region.'); return; }
       if (orderType === 'pickup' && !customer.pickup_time) { alert('Please enter your preferred pickup time.'); return; }
     }
     if (checkoutStep === 3) {
@@ -378,6 +443,7 @@ Thank you!`;
     if (orderType === 'pickup' && !customer.pickup_time) { alert('Please enter your preferred pickup time.'); return; }
     if (!paymentMethod) { alert('Please select a payment method.'); return; }
     if (needsReference && !customer.reference.trim()) { alert('Please enter your payment reference number.'); return; }
+    if (deliveryActive && !customer.region) { alert('Please select your delivery region.'); return; }
 
     const message = buildMessage();
     const copied = await startCopy(message);
@@ -386,9 +452,9 @@ Thank you!`;
     supabase.from('orders').insert([{
       order_type: `${orderMode}-${orderType}`,
       payment_method: selectedPayment?.name || paymentMethod,
-      customer_details: customer,
+      customer_details: { ...customer, delivery_fee: deliveryFee },
       items: cart.map(i => `${i.name} x${i.qty}`),
-      total_amount: cartSubtotal,
+      total_amount: orderTotal,
       status: 'Pending',
     }]).then(({ error }) => { if (error) console.warn('order save:', error.message); });
 
@@ -404,6 +470,7 @@ Thank you!`;
       setOrderType('');
       setPaymentMethod('');
       setCheckoutStep(1);
+      setDeliveryQuote(null);
     }, 500);
   };
 
@@ -931,15 +998,20 @@ Thank you!`;
       ══════════════════════════════════════════════════════ */}
       {isCheckoutOpen && (
         <div className="modal-overlay">
-          <div className="modal-box" style={{ maxWidth: 520 }}>
-            <button className="modal-close" onClick={() => setIsCheckoutOpen(false)}>
+          <div className="modal-box checkout-modal">
+            <button className="modal-close" onClick={() => { setQrZoom(false); setIsCheckoutOpen(false); }}>
               <X size={18} />
             </button>
 
-            <h3 style={{ fontSize: '1.3rem', marginBottom: 4 }}>Checkout</h3>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: 18 }}>
-              Complete the steps below, then send your order on Messenger.
-            </p>
+            <div className="checkout-header">
+              <div className="checkout-header-icon">
+                {checkoutStep === 3 ? <CreditCard size={20} /> : <ShoppingBag size={20} />}
+              </div>
+              <div>
+                <h3 className="checkout-title">Checkout</h3>
+                <p className="checkout-subtitle">Complete the steps, then send your order on Messenger.</p>
+              </div>
+            </div>
 
             {/* Step indicator */}
             <div className="checkout-steps">
@@ -947,7 +1019,7 @@ Thank you!`;
                 const n = i + 1;
                 return (
                   <div key={label} className={`checkout-step${checkoutStep === n ? ' active' : ''}${checkoutStep > n ? ' done' : ''}`}>
-                    <span className="checkout-step-num">{checkoutStep > n ? '✓' : n}</span>
+                    <span className="checkout-step-num">{checkoutStep > n ? <CheckCircle size={13} /> : n}</span>
                     <span className="checkout-step-label">{label}</span>
                   </div>
                 );
@@ -1003,6 +1075,26 @@ Thank you!`;
                         value={customer.landmark}
                         onChange={e => setCustomer(p => ({ ...p, landmark: e.target.value }))}
                       />
+                      {deliveryActive && (
+                        <div>
+                          <p className="checkout-section-label" style={{ marginBottom: 8 }}>Delivery Region *</p>
+                          <div className="order-type-pills">
+                            {DELIVERY_REGIONS.map(r => {
+                              const fee = regionFee(r.id, deliveryConfig);
+                              return (
+                                <button
+                                  key={r.id}
+                                  type="button"
+                                  className={`order-pill${customer.region === r.id ? ' active' : ''}`}
+                                  onClick={() => setCustomer(p => ({ ...p, region: r.id }))}
+                                >
+                                  {r.label}{fee > 0 ? ` · ${fmt(fee)}` : ''}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </>
                   )}
                   {orderType === 'pickup' && (
@@ -1021,54 +1113,92 @@ Thank you!`;
             {checkoutStep === 3 && (
               <>
                 <p className="checkout-section-label">Payment Method</p>
-                <div className="payment-options">
-                  {checkoutPayments.map(pm => (
-                    <div
-                      key={pm.id}
-                      className={`payment-option${paymentMethod === pm.id ? ' selected' : ''}`}
-                      onClick={() => setPaymentMethod(pm.id)}
-                    >
-                      <span className="payment-option-name">{pm.name}</span>
-                      {pm.account_number && pm.account_number !== 'N/A' && (
-                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{pm.account_number}</span>
-                      )}
-                      <div className="payment-option-check">
-                        {paymentMethod === pm.id && <CheckCircle size={14} />}
-                      </div>
-                    </div>
-                  ))}
+                <div className="payment-cards">
+                  {checkoutPayments.map(pm => {
+                    const cash = isCashPaymentName(pm.name);
+                    const hasNumber = pm.account_number && pm.account_number !== 'N/A';
+                    const selected = paymentMethod === pm.id;
+                    return (
+                      <button
+                        key={pm.id}
+                        type="button"
+                        className={`payment-card${selected ? ' selected' : ''}`}
+                        onClick={() => setPaymentMethod(pm.id)}
+                      >
+                        <span className="payment-card-icon">
+                          {cash ? <Wallet size={22} /> : <CreditCard size={22} />}
+                        </span>
+                        <span className="payment-card-body">
+                          <span className="payment-card-name">{pm.name}</span>
+                          <span className="payment-card-sub">
+                            {cash ? 'Pay upon delivery / pickup' : (hasNumber ? pm.account_number : 'Scan QR code to pay')}
+                          </span>
+                        </span>
+                        <span className="payment-card-check">
+                          {selected && <CheckCircle size={16} />}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {selectedPayment && !isCashPaymentName(selectedPayment.name) && (
-                  <div style={{ textAlign: 'center', marginTop: 14 }}>
-                    <img
-                      src={paymentQrSrc(selectedPayment)}
-                      alt={`${selectedPayment.name} QR code`}
-                      style={{ width: 200, height: 200, objectFit: 'contain', borderRadius: 12, border: '1px solid #F0E8E4', background: '#fff', padding: 8 }}
-                      onError={e => { e.currentTarget.style.display = 'none'; }}
-                    />
+                  <div className="qr-card">
+                    <div
+                      className="qr-frame"
+                      onClick={() => setQrZoom(true)}
+                      role="button"
+                      tabIndex={0}
+                      title="Tap to enlarge"
+                    >
+                      <img
+                        className="qr-image"
+                        src={paymentQrSrc(selectedPayment)}
+                        alt={`${selectedPayment.name} QR code`}
+                        onError={e => { e.currentTarget.style.display = 'none'; }}
+                      />
+                      <span className="qr-zoom-badge"><ZoomIn size={13} /> Tap to enlarge</span>
+                    </div>
+
+                    <div className="qr-payee">
+                      <p className="qr-method-name">{selectedPayment.name}</p>
+                      {selectedPayment.account_number && selectedPayment.account_number !== 'N/A' && (
+                        <p className="qr-account-number">{selectedPayment.account_number}</p>
+                      )}
+                      {selectedPayment.account_name && selectedPayment.account_name !== 'N/A' && (
+                        <p className="qr-account-name">{selectedPayment.account_name}</p>
+                      )}
+                    </div>
+
                     {selectedPayment.account_number && selectedPayment.account_number !== 'N/A' && (
-                      <p style={{ fontSize: '0.92rem', fontWeight: 800, marginTop: 8 }}>{selectedPayment.account_number}</p>
+                      <button
+                        type="button"
+                        className={`btn-copy-number${copiedField === 'number' ? ' copied' : ''}`}
+                        onClick={() => copyToClipboard(selectedPayment.account_number, 'number')}
+                      >
+                        {copiedField === 'number'
+                          ? <><CheckCircle size={15} /> Copied!</>
+                          : <><Copy size={15} /> Copy {selectedPayment.name} Number</>}
+                      </button>
                     )}
-                    {selectedPayment.account_name && (
-                      <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{selectedPayment.account_name}</p>
+
+                    <p className="qr-hint">Scan the QR code to pay, then enter your reference number below.</p>
+                    {selectedPayment.instructions && (
+                      <p className="qr-instructions">{selectedPayment.instructions}</p>
                     )}
-                    <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '8px 0 10px' }}>
-                      Scan the QR code to pay, then enter your reference number below.
-                    </p>
                     <input
                       className="form-input"
                       placeholder="Payment Reference Number *"
                       value={customer.reference}
                       onChange={e => setCustomer(p => ({ ...p, reference: e.target.value }))}
-                      style={{ textAlign: 'center' }}
                     />
                   </div>
                 )}
                 {selectedPayment && isCashPaymentName(selectedPayment.name) && (
-                  <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 10 }}>
-                    Pay with cash upon {orderType === 'delivery' ? 'delivery' : 'pickup'}. No reference number needed.
-                  </p>
+                  <div className="checkout-note">
+                    <Info size={16} />
+                    <span>Pay with cash upon {orderType === 'delivery' ? 'delivery' : 'pickup'}. No reference number needed.</span>
+                  </div>
                 )}
               </>
             )}
@@ -1097,14 +1227,31 @@ Thank you!`;
                       <span>{fmt(item.price * item.qty)}</span>
                     </div>
                   ))}
+                  {deliveryActive && (
+                    <div className="checkout-summary-item">
+                      <span>
+                        Delivery{customer.region ? ` (${DELIVERY_REGIONS.find(r => r.id === customer.region)?.label || ''})` : ''}
+                      </span>
+                      <span style={deliveryFee <= 0 ? { color: '#059669', fontWeight: 800 } : undefined}>
+                        {deliveryFee > 0 ? fmt(deliveryFee) : 'FREE'}
+                      </span>
+                    </div>
+                  )}
                   <div className="checkout-summary-total">
                     <span>Total</span>
-                    <span>{fmt(cartSubtotal)}</span>
+                    <span>{fmt(orderTotal)}</span>
                   </div>
                 </div>
 
-                {/* Free delivery note */}
-                {orderMode === 'retail' && orderType === 'delivery' && freeShipping.enabled && (
+                {/* Region-based delivery note */}
+                {deliveryActive && deliveryFee <= 0 && customer.region && (
+                  <p style={{ fontSize: '0.78rem', color: '#059669', fontWeight: 700, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Truck size={13} /> FREE DELIVERY to {DELIVERY_REGIONS.find(r => r.id === customer.region)?.label}.
+                  </p>
+                )}
+
+                {/* Free delivery note (legacy, when region-based is off) */}
+                {orderMode === 'retail' && orderType === 'delivery' && !deliveryActive && freeShipping.enabled && (
                   <p style={{ fontSize: '0.78rem', color: '#059669', fontWeight: 700, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
                     <Truck size={13} /> {freeShipping.note}{freeShipping.minAmount > 0 ? ` (Min. order ${fmt(freeShipping.minAmount)})` : ''}
                   </p>
@@ -1136,6 +1283,37 @@ Thank you!`;
               )}
             </div>
           </div>
+
+          {/* Enlarged QR lightbox */}
+          {qrZoom && selectedPayment && !isCashPaymentName(selectedPayment.name) && (
+            <div className="qr-zoom-overlay" onClick={() => setQrZoom(false)}>
+              <div className="qr-zoom-inner" onClick={e => e.stopPropagation()}>
+                <button className="qr-zoom-close" onClick={() => setQrZoom(false)} aria-label="Close">
+                  <X size={18} />
+                </button>
+                <img
+                  className="qr-zoom-image"
+                  src={paymentQrSrc(selectedPayment)}
+                  alt={`${selectedPayment.name} QR code`}
+                />
+                <p className="qr-zoom-name">{selectedPayment.name}</p>
+                {selectedPayment.account_number && selectedPayment.account_number !== 'N/A' && (
+                  <p className="qr-zoom-number">{selectedPayment.account_number}</p>
+                )}
+                {selectedPayment.account_number && selectedPayment.account_number !== 'N/A' && (
+                  <button
+                    type="button"
+                    className="btn-copy-number"
+                    onClick={() => copyToClipboard(selectedPayment.account_number, 'number-zoom')}
+                  >
+                    {copiedField === 'number-zoom'
+                      ? <><CheckCircle size={15} /> Copied!</>
+                      : <><Copy size={15} /> Copy {selectedPayment.name} Number</>}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
