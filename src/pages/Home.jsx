@@ -8,7 +8,7 @@ import {
 import { Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { recordStoreVisit, markVisitOrdered } from '../visitTracking';
-import { loadDeliveryConfig, regionFee, DELIVERY_REGIONS } from '../deliveryDistance';
+import { loadDeliveryConfig, regionFee, DELIVERY_REGIONS, FREE_DELIVERY_REGION_ID } from '../deliveryDistance';
 
 /* ─── Messenger Page ID ───────────────────────────────────── */
 const MESSENGER_PAGE_ID = 'SteakSupplier';
@@ -23,7 +23,7 @@ const DEFAULT_HERO_SLIDES = [
 /* ─── Retail menu (shown in the Order Retail section) ─────── */
 const RETAIL_ITEMS = [
   { id: 'retail-marbled-flatiron', name: 'Marbled Flatiron', description: '5 cuts (approx. 50g per cut)', price: 1450, unit: '/kilo', image: '', out_of_stock: false },
-  { id: 'retail-angus-ribeye', name: 'Angus Ribeye', description: '500g per pack (approx. 1 cut)', price: 1950, unit: '/500g', image: '', out_of_stock: false },
+  { id: 'retail-angus-ribeye', name: 'Angus Ribeye', description: '500g per pack only (approx. 1 cut)', price: 1950, unit: '/500g', image: '', out_of_stock: false },
   { id: 'retail-butteraged-tbone', name: 'Butteraged T-Bone', description: '4 cuts', price: 1499, unit: '/kilo', image: '', out_of_stock: false },
   { id: 'retail-rounded-ribeye', name: 'Rounded Ribeye', description: '4 cuts (approx. 50g per cut)', price: 2499, unit: '/kilo', image: '', out_of_stock: false },
   { id: 'retail-wagyu-cubes', name: 'Wagyu Cubes', description: '1 kilo per pack (50–70 pcs per pack)', price: 1399, unit: '/kilo', image: '', out_of_stock: false },
@@ -55,7 +55,12 @@ const WHOLESALE_CATEGORY_NAME = 'Order Wholesale';
 const fmt = (n) => `₱${Number(n).toLocaleString('en-PH', { minimumFractionDigits: 0 })}`;
 
 // Cash methods (Cash on Delivery) don't require a payment reference number.
-const isCashPaymentName = (name) => /cash|cod/i.test(name || '');
+// Note: exclude e-wallets whose names contain "cash" (e.g. GCash).
+const isCashPaymentName = (name) => {
+  const lower = (name || '').toLowerCase().trim();
+  if (lower.includes('gcash') || lower.includes('maya')) return false;
+  return lower.includes('cash') || lower.includes('cod');
+};
 
 // Fallback QR image for e-wallet payments that have no uploaded QR code.
 const paymentQrSrc = (pay) => {
@@ -329,7 +334,10 @@ export default function Home() {
 
   /* ── Region-based delivery fee (only when enabled & a region is chosen) ── */
   const deliveryActive = orderType === 'delivery' && Boolean(deliveryConfig?.enabled);
+  const isMetroManila = customer.region === FREE_DELIVERY_REGION_ID;
   const deliveryFee = deliveryActive ? regionFee(customer.region, deliveryConfig) : 0;
+  /* Outside Metro Manila with no fee set yet → the store will advise the fee. */
+  const deliveryFeeAdvised = deliveryActive && Boolean(customer.region) && !isMetroManila && deliveryFee <= 0;
   const orderTotal = cartSubtotal + deliveryFee;
 
   /* ── Store open/closed status (from General Settings) ──── */
@@ -401,7 +409,11 @@ export default function Home() {
       details += `\nPickup Time: ${customer.pickup_time}`;
     }
     const deliveryLine = deliveryActive
-      ? (deliveryFee > 0 ? `\nDelivery Fee: ${fmt(deliveryFee)}` : '\nDelivery: FREE')
+      ? (isMetroManila
+        ? '\nDelivery: FREE (Metro Manila)'
+        : deliveryFee > 0
+          ? `\nDelivery Fee: ${fmt(deliveryFee)}`
+          : '\nDelivery Fee: to be advised')
       : '';
     return `Hello! I would like to place an order 🥩
 
@@ -470,7 +482,6 @@ Thank you!`;
       setOrderType('');
       setPaymentMethod('');
       setCheckoutStep(1);
-      setDeliveryQuote(null);
     }, 500);
   };
 
@@ -1081,6 +1092,7 @@ Thank you!`;
                           <div className="order-type-pills">
                             {DELIVERY_REGIONS.map(r => {
                               const fee = regionFee(r.id, deliveryConfig);
+                              const tag = r.id === FREE_DELIVERY_REGION_ID ? ' · FREE' : (fee > 0 ? ` · ${fmt(fee)}` : '');
                               return (
                                 <button
                                   key={r.id}
@@ -1088,11 +1100,14 @@ Thank you!`;
                                   className={`order-pill${customer.region === r.id ? ' active' : ''}`}
                                   onClick={() => setCustomer(p => ({ ...p, region: r.id }))}
                                 >
-                                  {r.label}{fee > 0 ? ` · ${fmt(fee)}` : ''}
+                                  {r.label}{tag}
                                 </button>
                               );
                             })}
                           </div>
+                          <p style={{ marginTop: 8, fontSize: '0.76rem', color: '#64748b' }}>
+                            FREE delivery within Metro Manila. For other areas the store will set / advise the fee.
+                          </p>
                         </div>
                       )}
                     </>
@@ -1232,9 +1247,13 @@ Thank you!`;
                       <span>
                         Delivery{customer.region ? ` (${DELIVERY_REGIONS.find(r => r.id === customer.region)?.label || ''})` : ''}
                       </span>
-                      <span style={deliveryFee <= 0 ? { color: '#059669', fontWeight: 800 } : undefined}>
-                        {deliveryFee > 0 ? fmt(deliveryFee) : 'FREE'}
-                      </span>
+                      {isMetroManila ? (
+                        <span style={{ color: '#059669', fontWeight: 800 }}>FREE</span>
+                      ) : deliveryFee > 0 ? (
+                        <span>{fmt(deliveryFee)}</span>
+                      ) : (
+                        <span style={{ color: '#B45309', fontWeight: 700 }}>To be advised</span>
+                      )}
                     </div>
                   )}
                   <div className="checkout-summary-total">
@@ -1244,9 +1263,14 @@ Thank you!`;
                 </div>
 
                 {/* Region-based delivery note */}
-                {deliveryActive && deliveryFee <= 0 && customer.region && (
+                {deliveryActive && isMetroManila && (
                   <p style={{ fontSize: '0.78rem', color: '#059669', fontWeight: 700, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Truck size={13} /> FREE DELIVERY to {DELIVERY_REGIONS.find(r => r.id === customer.region)?.label}.
+                    <Truck size={13} /> FREE DELIVERY within Metro Manila.
+                  </p>
+                )}
+                {deliveryFeeAdvised && (
+                  <p style={{ fontSize: '0.78rem', color: '#B45309', fontWeight: 700, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Info size={13} /> Delivery fee for {DELIVERY_REGIONS.find(r => r.id === customer.region)?.label || 'your area'} will be advised by the store via Messenger.
                   </p>
                 )}
 

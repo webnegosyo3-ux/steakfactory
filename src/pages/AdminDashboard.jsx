@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { safeSetCache } from '../storageCache';
 import { uploadImage, MAX_UPLOAD_MB, IMAGE_SPECS } from '../imageUpload';
-import { loadDeliveryConfig, saveDeliveryConfig, DELIVERY_REGIONS, DEFAULT_DELIVERY_CONFIG } from '../deliveryDistance';
+import { loadDeliveryConfig, saveDeliveryConfig, DELIVERY_REGIONS, DEFAULT_DELIVERY_CONFIG, FREE_DELIVERY_REGION_ID } from '../deliveryDistance';
 import {
     LayoutDashboard,
     LogOut,
@@ -1149,11 +1149,7 @@ const AdminDashboard = () => {
     };
 
     const OrderTypeManager = () => {
-        // Free shipping delivery settings (moved here from Orders History)
-        const [fsEnabled, setFsEnabled] = useState(freeShipping.enabled);
-        const [fsNote, setFsNote] = useState(freeShipping.note);
-        const [fsMinAmount, setFsMinAmount] = useState(String(freeShipping.minAmount ?? 0));
-        const [savingFs, setSavingFs] = useState(false);
+        /* Free shipping settings removed */
 
         /* ── Region-based delivery config ─────────────────────── */
         const [dcEnabled, setDcEnabled] = useState(false);
@@ -1193,50 +1189,7 @@ const AdminDashboard = () => {
             }
         };
 
-        const handleSaveFreeShipping2 = null;
 
-        const addTier = () => {
-            setDcTiers(prev => {
-                const last = prev[prev.length - 1];
-                const nextKm = last ? (Number(last.km) || 0) + 2.5 : 2.5;
-                const nextFee = last ? Number(last.fee) || 0 : 150;
-                return [...prev, { km: String(nextKm), fee: String(nextFee) }];
-            });
-        };
-
-        const removeTier = (idx) => {
-            setDcTiers(prev => prev.filter((_, i) => i !== idx));
-        };
-
-
-
-        const handleSaveFreeShipping = async (e) => {
-            e.preventDefault();
-            setSavingFs(true);
-            const minAmt = Math.max(0, Number(fsMinAmount) || 0);
-            const updated = {
-                enabled: Boolean(fsEnabled),
-                note: fsNote.trim() || 'FREE DELIVERY around Metro Manila',
-                minAmount: minAmt
-            };
-            try {
-                const { error } = await supabase
-                    .from('delivery_locations')
-                    .upsert([{
-                        id: '__free_shipping__',
-                        name: JSON.stringify(updated),
-                        charge: Math.round(minAmt)
-                    }], { onConflict: 'id' });
-                if (error) throw error;
-                setFreeShipping(updated);
-                localStorage.setItem('freeShippingConfig', JSON.stringify(updated));
-                showMessage('Free shipping delivery settings saved!');
-            } catch (err) {
-                showMessage(`Could not save free shipping settings: ${err.message}`);
-            } finally {
-                setSavingFs(false);
-            }
-        };
 
         return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
@@ -1260,206 +1213,68 @@ const AdminDashboard = () => {
                             <div style={{ background: '#B91C1C', color: 'white', borderRadius: '50%', padding: '10px', display: 'flex' }}><Truck size={22} /></div>
                             <div>
                                 <h4 style={{ margin: '0 0 2px', fontSize: '1.05rem', color: '#B91C1C', fontWeight: 900 }}>Delivery</h4>
-                                <span style={{ fontSize: '0.78rem', color: '#B91C1C', fontWeight: 700 }}> {dcEnabled ? 'Active (Distance-based)' : 'Inactive (Distance-based)'}</span>
+                                <span style={{ fontSize: '0.78rem', color: '#B91C1C', fontWeight: 700 }}> {dcEnabled ? 'Active (Fee by region)' : 'Inactive'}</span>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                {/* Free Shipping Delivery Settings */}
-                <form
-                    onSubmit={handleSaveFreeShipping}
-                    style={{
-                        background: 'white',
-                        padding: '22px 26px',
-                        borderRadius: '20px',
-                        border: '1px solid #e2e8f0',
-                        boxShadow: '0 4px 20px rgba(0,0,0,0.03)'
-                    }}
-                >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '12px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <Truck size={20} color="#B91C1C" />
-                            <div>
-                                <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
-                                    Free Shipping Delivery
-                                </h3>
-                                <p style={{ margin: 0, fontSize: '0.8rem', color: '#64748b' }}>
-                                    Edit free delivery availability, label, and minimum order amount shown to customers.
-                                </p>
-                            </div>
-                        </div>
-
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '0.88rem', color: fsEnabled ? '#059669' : '#64748b' }}>
-                            <input
-                                type="checkbox"
-                                checked={fsEnabled}
-                                onChange={(e) => setFsEnabled(e.target.checked)}
-                                style={{ width: '17px', height: '17px', accentColor: '#B91C1C' }}
-                            />
-                            {fsEnabled ? 'Enabled' : 'Disabled'}
-                        </label>
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', alignItems: 'end' }}>
-                        <div>
-                            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px', color: '#334155' }}>
-                                Free Shipping Note / Area
-                            </label>
-                            <input
-                                type="text"
-                                value={fsNote}
-                                onChange={(e) => setFsNote(e.target.value)}
-                                placeholder="e.g. FREE DELIVERY around Metro Manila"
-                                disabled={!fsEnabled}
-                                style={{ ...inputStyle, opacity: fsEnabled ? 1 : 0.6 }}
-                            />
-                        </div>
-                        <div>
-                            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px', color: '#334155' }}>
-                                Minimum Order Amount (₱, 0 = no minimum)
-                            </label>
-                            <input
-                                type="number"
-                                min="0"
-                                step="1"
-                                value={fsMinAmount}
-                                onChange={(e) => setFsMinAmount(e.target.value)}
-                                disabled={!fsEnabled}
-                                style={{ ...inputStyle, opacity: fsEnabled ? 1 : 0.6 }}
-                            />
-                        </div>
-                        <div>
-                            <button
-                                type="submit"
-                                disabled={savingFs}
-                                style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '8px',
-                                    padding: '11px 20px',
-                                    borderRadius: '12px',
-                                    border: 'none',
-                                    background: '#1C0505',
-                                    color: '#F59E0B',
-                                    fontWeight: 800,
-                                    fontSize: '0.88rem',
-                                    cursor: savingFs ? 'not-allowed' : 'pointer'
-                                }}
-                            >
-                                <Save size={16} /> {savingFs ? 'Saving...' : 'Save Free Shipping'}
-                            </button>
-                        </div>
-                    </div>
-                </form>
-
-                {/* Distance-Based Delivery */}
+                {/* Delivery Fee by Region */}
                 <form
                     onSubmit={handleSaveDeliveryConfig}
                     style={{ background: 'white', padding: '28px', borderRadius: '20px', border: '1px solid #e2e8f0', boxShadow: '0 4px 20px rgba(0,0,0,0.03)', display: 'flex', flexDirection: 'column', gap: '18px' }}
                 >
                     <div>
                         <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: '#1C0505', fontFamily: 'Outfit, sans-serif' }}>
-                            Distance-Based Delivery
+                            Delivery Fee by Region
                         </h3>
                         <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: '0.85rem' }}>
-                            Charge a delivery fee based on how far the customer is from your store, measured along the road. Add a distance bracket for every rate you offer — a customer pays the fee of the smallest bracket that covers their road distance.
+                            Metro Manila delivery is always FREE. Set the flat fee customers pay for the other regions. Leave a region at 0 and the fee will instead be advised via Messenger.
                         </p>
                     </div>
 
                     {/* Enable toggle */}
                     <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '14px 18px', cursor: 'pointer' }}>
                         <span>
-                            <span style={{ display: 'block', fontWeight: 800, fontSize: '0.92rem', color: '#1C0505' }}>Enable distance-based delivery fee</span>
-                            <span style={{ display: 'block', fontSize: '0.78rem', color: '#64748b' }}>Set up your store location and pricing below, then turn this on to charge the fee at checkout.</span>
+                            <span style={{ display: 'block', fontWeight: 800, fontSize: '0.92rem', color: '#1C0505' }}>Ask customers for their delivery region at checkout</span>
+                            <span style={{ display: 'block', fontSize: '0.78rem', color: '#64748b' }}>Turn this on so checkout shows the region picker and applies the fees below.</span>
                         </span>
                         <input type="checkbox" checked={dcEnabled} onChange={(e) => setDcEnabled(e.target.checked)} style={{ width: '20px', height: '20px', accentColor: '#B91C1C', flexShrink: 0 }} />
                     </label>
 
-                    {/* Store location + map */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                        <div>
-                            <span style={{ display: 'block', fontWeight: 800, fontSize: '0.92rem', color: '#1C0505' }}>Store location</span>
-                            <span style={{ display: 'block', fontSize: '0.78rem', color: '#64748b' }}>Set your store address — delivery distance is measured from this point.</span>
-                        </div>
-                        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                            <input
-                                type="text"
-                                value={dcAddress}
-                                onChange={(e) => setDcAddress(e.target.value)}
-                                placeholder="e.g. Kapitan Luz Street, Poblacion, Lipa, Batangas"
-                                style={{ ...inputStyle, flex: 1, minWidth: '240px' }}
-                            />
-                            <button
-                                type="button"
-                                onClick={handlePinStore}
-                                disabled={dcGeocoding}
-                                style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 18px', borderRadius: '12px', border: 'none', background: '#1C0505', color: '#F59E0B', fontWeight: 800, fontSize: '0.85rem', cursor: dcGeocoding ? 'wait' : 'pointer', whiteSpace: 'nowrap' }}
-                            >
-                                <MapPin size={16} /> {dcGeocoding ? 'Locating…' : 'Pin on map'}
-                            </button>
-                        </div>
-                        <DeliveryMap lat={dcLat} lng={dcLng} onChange={({ lat, lng }) => { setDcLat(lat); setDcLng(lng); }} height={260} />
-                        <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
-                            Pinned at {Number(dcLat).toFixed(5)}, {Number(dcLng).toFixed(5)} — drag the pin or click the map to adjust.
-                        </span>
-                    </div>
-
-                    {/* Delivery pricing tiers (editable) */}
+                    {/* Region fees */}
                     <div>
-                        <span style={{ display: 'block', fontWeight: 800, fontSize: '0.92rem', color: '#1C0505' }}>What customers pay (distance by road)</span>
-                        <span style={{ display: 'block', fontSize: '0.78rem', color: '#64748b', marginBottom: '12px' }}>
-                            Add the distance brackets and the fee for each. A customer pays the fee of the smallest bracket that covers their road distance.
-                        </span>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '10px', padding: '0 2px 6px', fontSize: '0.72rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                            <span>Distance (km)</span>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 160px', gap: '10px', padding: '0 2px 6px', fontSize: '0.72rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                            <span>Region</span>
                             <span>Fee (₱)</span>
-                            <span style={{ width: '38px' }} />
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                            {dcTiers.map((tier, idx) => (
-                                <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '10px', alignItems: 'center' }}>
-                                    <input type="number" min="0" step="0.5" value={tier.km} onChange={(e) => updateTier(idx, 'km', e.target.value)} style={inputStyle} />
-                                    <input type="number" min="0" step="1" value={tier.fee} onChange={(e) => updateTier(idx, 'fee', e.target.value)} style={inputStyle} />
-                                    <button
-                                        type="button"
-                                        onClick={() => removeTier(idx)}
-                                        disabled={dcTiers.length <= 1}
-                                        title="Remove row"
-                                        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '38px', height: '38px', borderRadius: '10px', border: '1px solid #e2e8f0', background: 'white', color: '#B91C1C', cursor: dcTiers.length <= 1 ? 'not-allowed' : 'pointer', opacity: dcTiers.length <= 1 ? 0.4 : 1 }}
-                                    >
-                                        <Trash2 size={16} />
-                                    </button>
-                                </div>
-                            ))}
+                            {DELIVERY_REGIONS.map(r => {
+                                const isMetro = r.id === FREE_DELIVERY_REGION_ID;
+                                return (
+                                    <div key={r.id} style={{ display: 'grid', gridTemplateColumns: '1fr 160px', gap: '10px', alignItems: 'center' }}>
+                                        <span>
+                                            <span style={{ display: 'block', fontWeight: 700, fontSize: '0.9rem', color: '#1C0505' }}>{r.label}</span>
+                                            <span style={{ display: 'block', fontSize: '0.74rem', color: '#94a3b8' }}>{r.note}</span>
+                                        </span>
+                                        {isMetro ? (
+                                            <span style={{ ...inputStyle, display: 'flex', alignItems: 'center', background: '#ecfdf5', color: '#059669', fontWeight: 800, border: '1px solid #a7f3d0' }}>FREE</span>
+                                        ) : (
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                step="1"
+                                                value={dcRegions[r.id] ?? '0'}
+                                                onChange={(e) => setDcRegions(prev => ({ ...prev, [r.id]: e.target.value }))}
+                                                disabled={!dcEnabled}
+                                                style={{ ...inputStyle, opacity: dcEnabled ? 1 : 0.6 }}
+                                            />
+                                        )}
+                                    </div>
+                                );
+                            })}
                         </div>
-                        <button
-                            type="button"
-                            onClick={addTier}
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', marginTop: '12px', padding: '9px 16px', borderRadius: '10px', border: '1px dashed #cbd5e1', background: '#f8fafc', color: '#334155', fontWeight: 800, fontSize: '0.82rem', cursor: 'pointer' }}
-                        >
-                            <Plus size={15} /> Add row
-                        </button>
-                        {(() => {
-                            const sorted = dcTiers
-                                .map(t => ({ km: Number(t.km) || 0 }))
-                                .filter(t => t.km > 0)
-                                .sort((a, b) => a.km - b.km);
-                            if (!sorted.length) return null;
-                            const maxKm = sorted[sorted.length - 1].km;
-                            return (
-                                <p style={{ margin: '12px 0 0', fontSize: '0.75rem', color: '#94a3b8' }}>
-                                    Orders beyond {maxKm} km are blocked at checkout.
-                                </p>
-                            );
-                        })()}
                     </div>
-
-                    {/* Metro Manila free */}
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontWeight: 700, fontSize: '0.88rem', color: '#334155' }}>
-                        <input type="checkbox" checked={dcMetroFree} onChange={(e) => setDcMetroFree(e.target.checked)} style={{ width: '18px', height: '18px', accentColor: '#B91C1C' }} />
-                        Automatic free delivery for addresses within Metro Manila
-                    </label>
 
                     <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                         <button type="submit" disabled={savingDc} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '12px 22px', borderRadius: '12px', border: 'none', background: '#1C0505', color: '#F59E0B', fontWeight: 900, fontSize: '0.9rem', cursor: savingDc ? 'not-allowed' : 'pointer' }}>

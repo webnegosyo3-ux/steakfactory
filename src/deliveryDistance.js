@@ -8,16 +8,20 @@ import { supabase } from './supabaseClient';
 
 export const DELIVERY_CONFIG_ID = '__delivery_config__';
 
-/* Regions a customer can choose at checkout. */
+/* Regions a customer can choose at checkout. Metro Manila is always free. */
 export const DELIVERY_REGIONS = [
-    { id: 'luzon', label: 'Luzon', note: 'Metro Manila & nearby provinces' },
+    { id: 'ncr', label: 'Metro Manila', note: 'FREE delivery' },
+    { id: 'luzon', label: 'Luzon (outside Metro Manila)', note: 'Provincial Luzon' },
     { id: 'visayas', label: 'Visayas', note: 'Cebu, Iloilo, Bacolod, Leyte…' },
     { id: 'mindanao', label: 'Mindanao', note: 'Davao, Cagayan de Oro, GenSan…' },
 ];
 
+/* Metro Manila is never charged a delivery fee. */
+export const FREE_DELIVERY_REGION_ID = 'ncr';
+
 export const DEFAULT_DELIVERY_CONFIG = {
     enabled: false,
-    regions: { luzon: 0, visayas: 0, mindanao: 0 },
+    regions: { ncr: 0, luzon: 0, visayas: 0, mindanao: 0 },
 };
 
 /* Keep a loaded config well-formed (regions always present). */
@@ -28,8 +32,10 @@ function normalize(cfg = {}) {
     };
 }
 
-/* Delivery fee for the chosen region (0 when unset). */
+/* Delivery fee for the chosen region. Metro Manila is always free; unset regions
+   return 0 so checkout can label the fee as "to be advised". */
 export function regionFee(regionId, cfg) {
+    if (regionId === FREE_DELIVERY_REGION_ID) return 0;
     const fee = Number(cfg?.regions?.[regionId]);
     return Number.isFinite(fee) && fee > 0 ? fee : 0;
 }
